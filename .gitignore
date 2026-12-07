@@ -1,0 +1,15 @@
+.env*
+!.env.example
+*.keypair.json
+treasury*.json
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.sqlite*
+android/.gradle/
+android/build/
+android/app/build/
+*.apk
+*.keystore
