@@ -1,82 +1,32 @@
-// Polyfills
-import "./src/polyfills";
+import './src/polyfills';
+import React, {useEffect, useState} from 'react';
+import {Alert, Linking, NativeModules, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {api} from './src/services/api';
+import {extractSolanaAddress} from './src/services/address';
+import {connectWallet, signAndSendMirrorTrade} from './src/hooks/useMwaWallet';
+import {useGuardrailRules, Rules} from './src/hooks/useGuardrailRules';
 
-import { StyleSheet, useColorScheme } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-
-import { ConnectionProvider } from "./src/utils/ConnectionProvider";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  DarkTheme as NavigationDarkTheme,
-  DefaultTheme as NavigationDefaultTheme,
-} from "@react-navigation/native";
-import {
-  PaperProvider,
-  MD3DarkTheme,
-  MD3LightTheme,
-  adaptNavigationTheme,
-} from "react-native-paper";
-import { AppNavigator } from "./src/navigators/AppNavigator";
-import { ClusterProvider } from "./src/components/cluster/cluster-data-access";
-
-const queryClient = new QueryClient();
-
+type Trade = {signature:string; token_address:string; side:string; sol_amount:number};
+const quick = [{name:'JUP', address:'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'}, {name:'NVDAx', address:'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh'}];
+const fmt = (v:any, suffix='') => v === null || v === undefined ? 'Unavailable' : `${v}${suffix}`;
+const explorer = (signature:string) => Linking.openURL(`https://explorer.solana.com/tx/${signature}?cluster=devnet`);
+function roi(board:any, side:string):string { const all=board?.holdings; if(!all) return '—'; const h=all.filter((x:any)=>x.decisions.every((d:string)=>d===side)); if(!h.length || h.some((x:any)=>x.pnl_usd==null)) return '—'; const cost=h.reduce((n:number,x:any)=>n+x.cost_usd,0); return cost ? `${(100*h.reduce((n:number,x:any)=>n+x.pnl_usd,0)/cost).toFixed(2)}%` : '—'; }
+function Button({title,onPress,secondary=false}:{title:string;onPress:()=>void;secondary?:boolean}) {return <TouchableOpacity style={[styles.button,secondary&&styles.secondary]} onPress={onPress}><Text style={[styles.buttonText,secondary&&{color:'#E7EDF5'}]}>{title}</Text></TouchableOpacity>}
 export default function App() {
-  const colorScheme = useColorScheme();
-  const { LightTheme, DarkTheme } = adaptNavigationTheme({
-    reactNavigationLight: NavigationDefaultTheme,
-    reactNavigationDark: NavigationDarkTheme,
-  });
-
-  const CombinedDefaultTheme = {
-    ...MD3LightTheme,
-    ...LightTheme,
-    colors: {
-      ...MD3LightTheme.colors,
-      ...LightTheme.colors,
-    },
-  };
-  const CombinedDarkTheme = {
-    ...MD3DarkTheme,
-    ...DarkTheme,
-    colors: {
-      ...MD3DarkTheme.colors,
-      ...DarkTheme.colors,
-    },
-  };
-  return (
-    <QueryClientProvider client={queryClient}>
-      <ClusterProvider>
-        <ConnectionProvider config={{ commitment: "processed" }}>
-          <SafeAreaView
-            style={[
-              styles.shell,
-              {
-                backgroundColor:
-                  colorScheme === "dark"
-                    ? MD3DarkTheme.colors.background
-                    : MD3LightTheme.colors.background,
-              },
-            ]}
-          >
-            <PaperProvider
-              theme={
-                colorScheme === "dark"
-                  ? CombinedDarkTheme
-                  : CombinedDefaultTheme
-              }
-            >
-              <AppNavigator />
-            </PaperProvider>
-          </SafeAreaView>
-        </ConnectionProvider>
-      </ClusterProvider>
-    </QueryClientProvider>
-  );
+ const [tab,setTab]=useState<'home'|'score'|'rules'>('home'); const [wallet,setWallet]=useState(''); const [treasury,setTreasury]=useState<any>(null); const [input,setInput]=useState(''); const [result,setResult]=useState<any>(null); const [overlay,setOverlay]=useState(false); const [busy,setBusy]=useState(false); const [trades,setTrades]=useState<Trade[]>([]); const [lastSig,setLastSig]=useState(''); const [board,setBoard]=useState<any>(null); const {rules,update}=useGuardrailRules();
+ const loadTreasury=()=>api.treasury().then(setTreasury).catch(()=>setTreasury(null));
+ useEffect(()=>{loadTreasury();AsyncStorage.getItem('ray.trades').then(v=>{if(v)setTrades(JSON.parse(v));}).catch(()=>{});},[]);
+ useEffect(()=>{const handle=async (url:string|null)=>{if(!url)return; if(url.startsWith('ray://scan-clipboard')){const text=await Clipboard.getStringAsync();setInput(text);setOverlay(true);scan(text);} else if(url.startsWith('ray://check')){const text=decodeURIComponent(url.split('text=')[1]||'');setInput(text);setOverlay(true);scan(text);} }; Linking.getInitialURL().then(handle);const sub=Linking.addEventListener('url',e=>handle(e.url));return()=>sub.remove();},[rules]);
+ const run=async (fn:()=>Promise<void>)=>{try{setBusy(true);await fn();}catch(e){Alert.alert('Ray',e instanceof Error?e.message:String(e));}finally{setBusy(false)}};
+ const scan=(text:string)=>{const address=extractSolanaAddress(text);setResult(null);setOverlay(true);if(!address){Alert.alert('No Solana address found','Paste or share a full contract address.');return;} run(async()=>setResult(await api.check(address,rules)));};
+ const claim=()=>run(async()=>{if(!wallet)throw Error('Connect a wallet first.');const r=await api.claim(wallet);setLastSig(r.signature||r.transaction_signature||'');await loadTreasury();Alert.alert('Faucet sent','View the Devnet transaction from Home.');});
+ const trade=(follow:boolean)=>run(async()=>{if(!wallet)throw Error('Connect a wallet first.');const address=follow ? (result?.counter_pick?.address||result?.safer_counter_pick?.address) : extractSolanaAddress(input);if(!address)throw Error('No quoted token is available for this trade.');const built=await api.trade(wallet,address,rules.trade_size_sol,follow?'follow':'override');const encoded=built.transaction_base64||built.transaction||built.base64_transaction;if(!encoded)throw Error('Backend did not return a transaction.');const sig=await signAndSendMirrorTrade(encoded);try { await api.confirm(wallet,sig); } catch { Alert.alert('Transaction submitted', 'Confirmation is pending. Check the Explorer link; scoreboard data may take time to appear.'); } const next=[{signature:sig,token_address:address,side:follow?'Ray':'You',sol_amount:rules.trade_size_sol},...trades];setTrades(next);await AsyncStorage.setItem('ray.trades',JSON.stringify(next));setLastSig(sig);Alert.alert('Devnet transaction submitted',sig,[{text:'View on Explorer',onPress:()=>explorer(sig)},{text:'Done',onPress:()=>{close() }}]);});
+ useEffect(()=>{if(tab==='score' && wallet) api.scoreboard(wallet).then(b=>{setBoard(b); const roi=(side:string)=>{const h=b.holdings.filter((x:any)=>x.decisions.every((d:string)=>d===side));if(!h.length || h.some((x:any)=>x.pnl_usd==null))return '—';const cost=h.reduce((n:number,x:any)=>n+x.cost_usd,0);return cost ? `${(100*h.reduce((n:number,x:any)=>n+x.pnl_usd,0)/cost).toFixed(2)}%`:'—';};NativeModules.RayWidget?.update(roi('override'),roi('follow'));}).catch(()=>setBoard(null));},[tab,wallet]);
+ const metrics=result?.token_data||result?.token||result||{}; const counter=result?.counter_pick||result?.safer_counter_pick; const flags=result?.flags||result?.risk?.flags||[]; const verdict=result?.verdict||result?.risk?.verdict;
+ const close=()=>{setOverlay(false);Linking.getInitialURL().then(url=>{if(url?.startsWith('ray://check')) NativeModules.RayWidget?.closeOverlay();});};
+ if(overlay) return <View style={styles.overlay}><View style={styles.sheet}><ScrollView><Text style={styles.eyebrow}>REALITY CHECK  ·  DEVNET</Text><Text style={styles.title}>See the risk before the rush.</Text><Text style={styles.muted}>Devnet Mirror Mode · Live CoinGecko Pricing</Text>{busy&&<Text style={styles.muted}>Checking live data…</Text>}{result&&<><Text style={[styles.verdict,{color:verdict==='SAFE'?'#10B981':verdict==='HIGH_RISK'?'#EF4444':'#F59E0B'}]}>{verdict||'DATA INCOMPLETE'}</Text><View style={styles.card}><Text style={styles.line}>GT score  <Text style={styles.value}>{fmt(metrics.gt_score,' / 100')}</Text></Text><Text style={styles.line}>Top 10 holders  <Text style={styles.value}>{fmt(metrics.top_10_holder_pct,'%')}</Text></Text><Text style={styles.line}>Liquidity  <Text style={styles.value}>{metrics.liquidity_usd == null?'Unavailable':`$${Number(metrics.liquidity_usd).toLocaleString()}`}</Text></Text><Text style={styles.line}>Mint authority  <Text style={styles.value}>{metrics.mint_authority_active == null?'Unavailable':metrics.mint_authority_active?'Active':'Disabled'}</Text></Text><Text style={styles.line}>Freeze authority  <Text style={styles.value}>{metrics.freeze_authority_active == null?'Unavailable':metrics.freeze_authority_active?'Active':'Disabled'}</Text></Text></View>{flags.map((f:string,i:number)=><Text key={i} style={styles.flag}>• {f}</Text>)}<Text style={styles.text}>{result.roast||result.explanation||result.summary||''}</Text><Text style={styles.text}>Safer counter-pick: {counter?.symbol||counter?.name||'Unavailable'}</Text><Text style={styles.muted}>Data: {result.data_source || 'CoinGecko'}{result.missing_fields?.length ? ` · Unavailable: ${result.missing_fields.join(', ')}` : ''}</Text><Text style={styles.credit}>Powered by CoinGecko</Text><Button title={`Follow Ray · Buy ${rules.trade_size_sol} SOL`} onPress={()=>trade(true)}/><Button title="Override Ray & Buy Anyway" secondary onPress={()=>trade(false)}/></>}<Button title="Close" secondary onPress={close}/></ScrollView></View></View>;
+ return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}><Text style={styles.brand}>RAY <Text style={styles.eyebrow}> / SOLANA REALITY CHECK</Text></Text>{tab==='home'?<><Text style={styles.title}>Trade with your eyes open.</Text><Text style={styles.muted}>A reality check for Solana's long tail.</Text><View style={styles.card}><Text style={styles.eyebrow}>DEVNET TREASURY</Text><Text style={styles.big}>{treasury ? fmt(treasury.balance_sol ?? treasury.treasury_balance_sol ?? treasury.balance,' SOL') : 'Unavailable'}</Text><Text style={styles.muted}>Live faucet balance</Text><Button title={wallet?`${wallet.slice(0,6)}…${wallet.slice(-4)}`:'Connect wallet'} onPress={()=>run(async()=>setWallet(await connectWallet()))} secondary/><Button title="Claim 0.20 Devnet SOL · Gasless" onPress={claim}/>{lastSig?<Text style={styles.link} onPress={()=>explorer(lastSig)}>View transaction on Solana Explorer ↗</Text>:null}</View><Text style={styles.heading}>Check a contract</Text><TextInput value={input} onChangeText={setInput} placeholder="Paste a Solana address or shared text" placeholderTextColor="#778493" style={styles.input} multiline autoCapitalize="none"/><Button title="Run Reality Check" onPress={()=>scan(input)}/><Text style={styles.heading}>Quick-test bench</Text><Text style={styles.muted}>Live data only. Paste any token address to check it.</Text><View style={styles.row}>{quick.map(q=><View key={q.name} style={{flex:1}}><Button title={q.name} secondary onPress={()=>{setInput(q.address);scan(q.address);}}/></View>)}</View></>:tab==='score'?<><Text style={styles.title}>You vs. Ray</Text><Text style={styles.muted}>Devnet Mirror Mode · Live CoinGecko Pricing</Text><View style={styles.card}><Text style={styles.heading}>Your confirmed activity</Text><Text style={styles.muted}>ROI requires live prices and confirmed holdings. Values are unavailable until those can be verified.</Text><Text style={styles.big}>YOU  {roi(board,'override')}     RAY  {roi(board,'follow')}</Text>{board?.holdings?.map((h:any)=><Text style={styles.text} key={h.mint}>{h.on_chain_amount} · {h.address.slice(0,8)}… · PnL {h.pnl_usd == null ? 'Unavailable' : `$${h.pnl_usd.toFixed(2)}`}</Text>)}</View>{trades.length===0?<Text style={styles.text}>No wallet-signed trades yet.</Text>:trades.map(t=><View style={styles.card} key={t.signature}><Text style={styles.text}>{t.side} · {t.sol_amount} SOL</Text><Text style={styles.muted}>{t.token_address}</Text><Text style={styles.link} onPress={()=>explorer(t.signature)}>View on Solana Explorer ↗</Text></View>)}<Text style={styles.credit}>Powered by CoinGecko</Text></>:<><Text style={styles.title}>Your guardrails.</Text><Text style={styles.muted}>Set the thresholds Ray uses to assess a token.</Text>{([{key:'min_gt_score',label:'Minimum GT score'}, {key:'max_top10_pct',label:'Maximum top 10 holders %'}, {key:'min_liquidity_usd',label:'Minimum liquidity (USD)'},{key:'trade_size_sol',label:'Devnet trade size (SOL)'}] as {key:keyof Rules;label:string}[]).map(item=><View style={styles.card} key={item.key}><Text style={styles.text}>{item.label}</Text><TextInput style={styles.input} keyboardType="decimal-pad" defaultValue={String(rules[item.key])} onEndEditing={e=>{const n=Number(e.nativeEvent.text);if(Number.isFinite(n)&&n>=0)update({[item.key]:n});}}/></View>)}<View style={styles.rule}><Text style={styles.text}>Block active mint authority</Text><Switch value={rules.block_mint_auth} onValueChange={v=>update({block_mint_auth:v})}/></View><View style={styles.rule}><Text style={styles.text}>Prefer tokenized stocks</Text><Switch value={rules.prefer_tokenized_stocks} onValueChange={v=>update({prefer_tokenized_stocks:v})}/></View></>}</ScrollView><View style={styles.nav}>{(['home','score','rules'] as const).map(t=><Text key={t} onPress={()=>setTab(t)} style={[styles.navText,tab===t&&{color:'#10B981'}]}>{t==='score'?'SCOREBOARD':t.toUpperCase()}</Text>)}</View></SafeAreaView>;
 }
-
-const styles = StyleSheet.create({
-  shell: {
-    flex: 1,
-  },
-});
+const styles=StyleSheet.create({container:{flex:1,backgroundColor:'#0B0F14'},content:{padding:22,paddingBottom:40},brand:{color:'#10B981',fontSize:25,fontWeight:'900',marginBottom:28},eyebrow:{color:'#10B981',fontSize:11,fontWeight:'800',letterSpacing:1},title:{color:'#F4F7FA',fontSize:30,fontWeight:'800',marginBottom:8},heading:{color:'#F4F7FA',fontSize:18,fontWeight:'700',marginTop:20,marginBottom:10},muted:{color:'#98A8B9',fontSize:13,marginVertical:5},text:{color:'#E7EDF5',fontSize:15,marginVertical:6},big:{color:'#FFFFFF',fontSize:26,fontWeight:'800',marginTop:8},card:{backgroundColor:'#131A22',borderColor:'#24303F',borderWidth:1,borderRadius:16,padding:16,marginVertical:12},input:{backgroundColor:'#0B0F14',borderColor:'#24303F',borderWidth:1,borderRadius:10,color:'#fff',padding:12,marginVertical:8},button:{backgroundColor:'#10B981',padding:14,borderRadius:10,alignItems:'center',marginVertical:5,marginHorizontal:3},secondary:{backgroundColor:'#24303F'},buttonText:{color:'#07130E',fontWeight:'800',textAlign:'center'},row:{flexDirection:'row'},nav:{flexDirection:'row',justifyContent:'space-around',padding:18,borderTopWidth:1,borderColor:'#24303F'},navText:{color:'#98A8B9',fontSize:11,fontWeight:'800'},link:{color:'#10B981',marginVertical:10},credit:{color:'#98A8B9',fontSize:12,marginVertical:16},overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'transparent'},sheet:{maxHeight:'92%',backgroundColor:'#0B0F14',borderTopLeftRadius:24,borderTopRightRadius:24,padding:22},verdict:{fontSize:22,fontWeight:'900',marginTop:20},line:{color:'#98A8B9',paddingVertical:7},value:{color:'#FFFFFF',fontWeight:'700'},flag:{color:'#F59E0B',marginVertical:3},rule:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingVertical:12}});

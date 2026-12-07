@@ -1,0 +1,25 @@
+package PACKAGE_NAME
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import com.facebook.react.ReactActivity
+import com.facebook.react.ReactActivityDelegate
+import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
+import com.facebook.react.defaults.DefaultReactActivityDelegate
+import expo.modules.ReactActivityDelegateWrapper
+
+class OverlayActivity : ReactActivity() {
+  private fun prepare(i: Intent) {
+    val text = when (i.action) {
+      Intent.ACTION_PROCESS_TEXT -> i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+      Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
+      else -> null
+    } ?: ""
+    i.data = Uri.parse("ray://check?text=" + Uri.encode(text))
+  }
+  override fun onCreate(savedInstanceState: Bundle?) { prepare(intent); super.onCreate(null) }
+  override fun onNewIntent(intent: Intent) { prepare(intent); super.onNewIntent(intent); setIntent(intent) }
+  override fun getMainComponentName(): String = "main"
+  override fun createReactActivityDelegate(): ReactActivityDelegate = ReactActivityDelegateWrapper(this, BuildConfig.IS_NEW_ARCHITECTURE_ENABLED, DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled))
+}
