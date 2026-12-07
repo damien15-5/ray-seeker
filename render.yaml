@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: ray-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: COINGECKO_API_TIER
+        value: demo
+      - key: SOLANA_RPC_URL
+        value: https://api.devnet.solana.com
+      - key: RAY_DB_PATH
+        value: /var/data/ray.sqlite3
+      - key: MIRROR_REGISTRY_PATH
+        value: /var/data/mirror_registry.json
+    disk:
+      name: ray-data
+      mountPath: /var/data
+      sizeGB: 1
