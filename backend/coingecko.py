@@ -8,6 +8,7 @@ import httpx
 ADDRESS_RE = re.compile(r'[1-9A-HJ-NP-Za-km-z]{32,44}')
 JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
 SOL = 'So11111111111111111111111111111111111111112'
+RUGME = 'Bo9jh3wsmcC2AjakLWzNmKJ3SgtZmXEcSaW7L2FAvUsU' # LIBRA, live market data; demo label only
 # Additional assets can be configured by mainnet mint without shipping guessed addresses.
 SAFE = {'JUP': JUP, 'SOL': SOL, 'NVDAX': 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh', 'TSLAX': 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB'}
 for _symbol in ('NVDAX', 'TSLAX'):
@@ -40,6 +41,14 @@ def number(value):
     try: return float(value) if value is not None else None
     except (TypeError, ValueError): return None
 
+def authority_active(value):
+    if isinstance(value, bool): return value
+    if isinstance(value, str):
+        value = value.strip().lower()
+        if value in ('yes', 'true'): return True
+        if value in ('no', 'false'): return False
+    return None
+
 class Market:
     def __init__(self): self.cache = {}
     async def get(self, url, headers=None, params=None):
@@ -69,12 +78,20 @@ class Market:
         return 'https://api.geckoterminal.com/api/v2', {}, 'GeckoTerminal public'
     async def token(self, address):
         base, headers, source = self.endpoint()
-        data = await self.get(f'{base}/networks/solana/tokens/{address}', headers)
+        url = f'{base}/networks/solana/tokens/{address}'
+        data, info, pools = await asyncio.gather(
+            self.get(url, headers), self.get(url + '/info', headers),
+            self.get(url + '/pools', headers), return_exceptions=True)
+        if isinstance(data, Exception): raise data
         attrs = data['data']['attributes']
-        result = {'address': address, 'name': attrs.get('name'), 'symbol': attrs.get('symbol'), 'price_usd': number(attrs.get('price_usd')), 'liquidity_usd': number(attrs.get('total_reserve_in_usd')), 'gt_score': number(attrs.get('gt_score')), 'top_10_holder_pct': number(attrs.get('top_10_holder_pct')), 'mint_authority_active': None, 'freeze_authority_active': None, 'data_source': [source]}
-        if os.getenv('COINGECKO_API_KEY') and os.getenv('COINGECKO_API_TIER', 'demo').lower() == 'pro':
+        info_attrs = info.get('data', {}).get('attributes', {}) if isinstance(info, dict) else {}
+        distribution = (info_attrs.get('holders') or {}).get('distribution_percentage') or {}
+        pool_data = pools.get('data', []) if isinstance(pools, dict) else []
+        pool_summaries = [{'address': p.get('attributes', {}).get('address'), 'name': p.get('attributes', {}).get('name'), 'reserve_usd': number(p.get('attributes', {}).get('reserve_in_usd')), 'price_change_24h_pct': number((p.get('attributes', {}).get('price_change_percentage') or {}).get('h24'))} for p in pool_data[:5]]
+        result = {'address': address, 'name': attrs.get('name'), 'symbol': attrs.get('symbol'), 'price_usd': number(attrs.get('price_usd')), 'liquidity_usd': number(attrs.get('total_reserve_in_usd')), 'gt_score': number(info_attrs.get('gt_score', attrs.get('gt_score'))), 'top_10_holder_pct': number(distribution.get('top_10', attrs.get('top_10_holder_pct'))), 'mint_authority_active': authority_active(info_attrs.get('mint_authority')), 'freeze_authority_active': authority_active(info_attrs.get('freeze_authority')), 'pools': pool_summaries, 'data_source': [source]}
+        if os.getenv('COINGECKO_API_KEY') and os.getenv('COINGECKO_API_TIER', 'demo').lower() == 'pro' and result['top_10_holder_pct'] is None:
             try:
-                holders = await self.get(f'{base}/networks/solana/tokens/{address}/top_holders', headers)
+                holders = await self.get(f'{url}/top_holders', headers)
                 items = holders.get('data', [])
                 values = [number(x.get('attributes', {}).get('percentage')) for x in items[:10]]
                 if len(values) == 10 and all(x is not None for x in values): result['top_10_holder_pct'] = sum(values)

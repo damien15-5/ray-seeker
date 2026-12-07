@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from solders.pubkey import Pubkey
 from solders.transaction import Transaction
-from coingecko import market, extract_address, evaluate_risk, ATTRIBUTION, SOL
+from coingecko import market, extract_address, evaluate_risk, ATTRIBUTION, SOL, JUP, SAFE, RUGME
 from llm_roast import roast
 import solana_treasury as treasury
 
@@ -41,6 +41,15 @@ def invalid_address(address):
 
 @app.get('/health')
 def health(): return {'status': 'ok', 'attribution': ATTRIBUTION}
+
+@app.get('/demo/scenarios')
+def demo_scenarios():
+    return {'scenarios': [
+        {'id': 'JUP', 'name': 'Jupiter', 'address': JUP, 'description': 'Established DeFi token; current verdict depends on live metrics and your rules.'},
+        {'id': 'RUGME', 'name': 'LIBRA', 'address': RUGME, 'description': 'Real LIBRA token used as the high-risk example; RUGME is a demo label.'},
+        {'id': 'NVDAX', 'name': 'NVIDIA xStock', 'address': SAFE['NVDAX'], 'description': 'Tokenized stock'},
+        {'id': 'TSLAX', 'name': 'Tesla xStock', 'address': SAFE['TSLAX'], 'description': 'Tokenized stock'},
+    ], 'attribution': ATTRIBUTION, 'note': 'Verdicts are computed from live data and may change.'}
 
 @app.post('/check')
 async def check(req: CheckRequest):

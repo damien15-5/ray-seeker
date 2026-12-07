@@ -82,3 +82,34 @@ def test_trade_route(tmp_path, monkeypatch):
     assert r.status_code == 200
     assert r.json()['token_amount'] == 5
     assert len(Transaction.from_bytes(base64.b64decode(r.json()['transaction'])).message.instructions) == 3
+
+@pytest.mark.anyio
+async def test_public_info_and_pools():
+    market = Market()
+    prefix = f'https://api.geckoterminal.com/api/v2/networks/solana/tokens/{JUP}'
+    with respx.mock:
+        respx.get(prefix).mock(return_value=httpx.Response(200, json={'data': {'attributes': {'symbol': 'JUP', 'price_usd': '1', 'total_reserve_in_usd': '123456'}}}))
+        respx.get(prefix + '/info').mock(return_value=httpx.Response(200, json={'data': {'attributes': {'gt_score': 89.5, 'holders': {'distribution_percentage': {'top_10': '64.6'}}, 'mint_authority': 'no', 'freeze_authority': 'yes'}}}))
+        respx.get(prefix + '/pools').mock(return_value=httpx.Response(200, json={'data': [{'attributes': {'address': 'pool', 'reserve_in_usd': '123', 'price_change_percentage': {'h24': '-1'}}}]}))
+        result = await market.token(JUP)
+    assert result['gt_score'] == 89.5 and result['top_10_holder_pct'] == 64.6
+    assert result['mint_authority_active'] is False and result['freeze_authority_active'] is True
+    assert result['pools'][0]['reserve_usd'] == 123
+    assert evaluate_risk(result, {})['verdict'] == 'CAUTION'
+
+@pytest.mark.anyio
+async def test_missing_info_is_not_fabricated():
+    market = Market()
+    prefix = f'https://api.geckoterminal.com/api/v2/networks/solana/tokens/{JUP}'
+    with respx.mock:
+        respx.get(prefix).mock(return_value=httpx.Response(200, json={'data': {'attributes': {}}}))
+        respx.get(prefix + '/info').mock(return_value=httpx.Response(404))
+        respx.get(prefix + '/pools').mock(return_value=httpx.Response(404))
+        result = await market.token(JUP)
+    assert result['gt_score'] is None and result['top_10_holder_pct'] is None
+    assert result['mint_authority_active'] is None and result['pools'] == []
+
+def test_demo_scenarios():
+    data = TestClient(app).get('/demo/scenarios').json()
+    assert {item['id'] for item in data['scenarios']} == {'JUP', 'RUGME', 'NVDAX', 'TSLAX'}
+    assert next(item for item in data['scenarios'] if item['id'] == 'RUGME')['name'] == 'LIBRA'
