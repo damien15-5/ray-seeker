@@ -1,3 +1,5 @@
+// Expo replaces this public environment variable at bundle time.
+// @ts-ignore Expo environment typing varies between SDK tooling versions.
 const BASE = process.env.EXPO_PUBLIC_RAY_API_URL;
 async function request(path: string, body?: unknown): Promise<any> {
   if (!BASE) throw new Error('Set EXPO_PUBLIC_RAY_API_URL to your Ray backend URL.');
