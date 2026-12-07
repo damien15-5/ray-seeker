@@ -1,0 +1,15 @@
+# Demonstration only: free Render instances have an ephemeral filesystem.
+# Do not fund a public faucet on this configuration; see backend/README.md.
+services:
+  - type: web
+    name: ray-backend-free-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: COINGECKO_API_TIER
+        value: demo
+      - key: SOLANA_RPC_URL
+        value: https://api.devnet.solana.com
