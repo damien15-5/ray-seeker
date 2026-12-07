@@ -11,6 +11,7 @@ import expo.modules.ReactActivityDelegateWrapper
 
 class OverlayActivity : ReactActivity() {
   private fun prepare(i: Intent) {
+    if (i.action != Intent.ACTION_PROCESS_TEXT && i.action != Intent.ACTION_SEND) return
     val text = when (i.action) {
       Intent.ACTION_PROCESS_TEXT -> i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
       Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)

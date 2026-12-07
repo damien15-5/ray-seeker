@@ -1,25 +1,7 @@
-# Solana Mobile Expo Template
+# Ray mobile
 
-> [!WARNING]
-> **This template is deprecated and no longer maintained.**
->
-> Use the templates at **[templates.solanamobile.com](https://templates.solanamobile.com)** instead.
+Ray starts from the official [Solana Mobile Expo template](https://github.com/solana-mobile/solana-mobile-expo-template). It uses Mobile Wallet Adapter on Devnet and credits CoinGecko and GeckoTerminal for market data. Devnet Mirror tokens are not mainnet assets.
 
-## Migrating
+Set `EXPO_PUBLIC_RAY_API_URL` to the public URL of the Ray backend before starting Expo or building. The app contains no backend keys. Install dependencies with `npm ci`; run `npx expo prebuild -p android --clean`, then `cd android && ./gradlew assembleDebug --max-workers=4`. A debug build uses the Expo development server (`npx expo start --dev-client`); it is not a standalone release build. Install a compatible Android wallet configured for Devnet. A funded backend treasury is required for real faucet claims and mirror trades.
 
-The closest replacement for this template is **[Expo Web3.js Paper](https://templates.solanamobile.com/templates/mobile/expo-web3js-paper)**, which uses `@solana/web3.js`, Mobile Wallet Adapter and React Native Paper.
-
-If you are starting a new project, prefer a template built on Solana Kit, such as **[Expo Kit Minimal](https://templates.solanamobile.com/templates/mobile/expo-kit-minimal)**.
-
-Create a project from any template with the Solana Mobile CLI:
-
-```sh
-npx solana-mobile@latest create --template gh:solana-mobile/templates/mobile/expo-kit-minimal
-```
-
-Browse all templates, filter by framework, SDK, UI library and wallet integration, and find the matching command for each one at [templates.solanamobile.com](https://templates.solanamobile.com).
-
-## Documentation
-
-- [Solana Mobile docs](https://docs.solanamobile.com)
-- [React Native development setup](https://docs.solanamobile.com/get-started/development-setup)
+The Android config plugin regenerates the text-selection/share activity, widget and native bridge. The widget reflects the most recent scoreboard refresh in the app; its periodic update redraws cached values. Run `npx tsc --noEmit` and `npm test` for the TypeScript and address-extractor checks.
