@@ -9,17 +9,17 @@ def fallback(verdict, pick):
 
 async def roast(verdict, pick):
     prompt = f"Write exactly two short sentences explaining this deterministic token verdict without inventing data: {fallback(verdict, pick)}"
-    key = os.getenv('GEMINI_API_KEY')
-    groq = os.getenv('GROQ_API_KEY')
-    try:
-        async with httpx.AsyncClient(timeout=8) as client:
-            if key:
+    async with httpx.AsyncClient(timeout=8) as client:
+        if key := os.getenv('GEMINI_API_KEY'):
+            try:
                 r = await client.post('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', headers={'x-goog-api-key': key}, json={'contents': [{'parts': [{'text': prompt}]}]})
                 r.raise_for_status()
                 return r.json()['candidates'][0]['content']['parts'][0]['text']
-            if groq:
-                r = await client.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {groq}'}, json={'model': 'llama-3.3-70b-versatile', 'messages': [{'role': 'user', 'content': prompt}]})
+            except (httpx.HTTPError, KeyError, IndexError, ValueError): pass
+        if key := os.getenv('GROQ_API_KEY'):
+            try:
+                r = await client.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {key}'}, json={'model': 'llama-3.3-70b-versatile', 'messages': [{'role': 'user', 'content': prompt}]})
                 r.raise_for_status()
                 return r.json()['choices'][0]['message']['content']
-    except (httpx.HTTPError, KeyError, IndexError, ValueError): pass
+            except (httpx.HTTPError, KeyError, IndexError, ValueError): pass
     return fallback(verdict, pick)

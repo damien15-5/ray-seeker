@@ -65,3 +65,20 @@ def test_routes(monkeypatch):
     monkeypatch.setattr('main.market.token', token); monkeypatch.setattr('main.mint_authorities', authority); monkeypatch.setattr('main.market.counter_pick', pick)
     response = client.post('/check', json={'text': JUP})
     assert response.status_code == 200 and response.json()['verdict'] == 'SAFE'
+
+def test_trade_route(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from coingecko import SOL
+    monkeypatch.setenv('RAY_DB_PATH', str(tmp_path / 'trades.sqlite'))
+    wallet, key, mint = Keypair(), Keypair(), Keypair()
+    async def token(address): return {'symbol': 'JUP'}
+    async def prices(addresses): return {SOL: 100, JUP: 1}
+    monkeypatch.setattr('main.market.token', token)
+    monkeypatch.setattr('main.market.prices', prices)
+    monkeypatch.setattr(treasury, 'resolve_mint', lambda address, symbol: {'mint': str(mint.pubkey()), 'symbol': 'dJUP', 'decimals': 6})
+    monkeypatch.setattr(treasury, 'treasury_keypair', lambda: key)
+    monkeypatch.setattr(treasury, 'rpc', lambda: SimpleNamespace(get_latest_blockhash=lambda: SimpleNamespace(value=SimpleNamespace(blockhash=Hash.new_unique()))))
+    r = TestClient(app).post('/trade/build', json={'wallet': str(wallet.pubkey()), 'address': JUP, 'decision': 'follow', 'sol_amount': 0.05})
+    assert r.status_code == 200
+    assert r.json()['token_amount'] == 5
+    assert len(Transaction.from_bytes(base64.b64decode(r.json()['transaction'])).message.instructions) == 3
