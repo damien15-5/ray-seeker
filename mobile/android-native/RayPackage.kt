@@ -2,6 +2,7 @@ package PACKAGE_NAME
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.*
 import com.facebook.react.uimanager.ViewManager
@@ -12,7 +13,12 @@ class RayModule(private val context: ReactApplicationContext) : ReactContextBase
   context.getSharedPreferences("ray_widget", 0).edit().putString("you_roi_str", you).putString("ray_roi_str", ray).apply()
   val manager = AppWidgetManager.getInstance(context)
   val ids = manager.getAppWidgetIds(ComponentName(context, RayWidgetProvider::class.java))
-  RayWidgetProvider().onUpdate(context, manager, ids)
+  context.sendBroadcast(Intent(context, RayWidgetProvider::class.java).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids))
+ }
+ @ReactMethod fun configure(apiUrl: String, wallet: String) {
+  context.getSharedPreferences("ray_widget", 0).edit().putString("api_url", apiUrl).putString("wallet", wallet).apply()
+  val manager = AppWidgetManager.getInstance(context)
+  context.sendBroadcast(Intent(context, RayWidgetProvider::class.java).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, manager.getAppWidgetIds(ComponentName(context, RayWidgetProvider::class.java))))
  }
  @ReactMethod fun closeOverlay() { currentActivity?.finish() }
 }

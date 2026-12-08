@@ -1,7 +1,7 @@
 const {withAndroidManifest, withDangerousMod, withMainApplication, withGradleProperties} = require('@expo/config-plugins');
 const fs = require('fs'); const path = require('path');
 module.exports = function withRayNativeAndroid(config) {
- config = withAndroidManifest(config, c => { const app=c.modResults.manifest.application[0];
+ config = withAndroidManifest(config, c => { const app=c.modResults.manifest.application[0]; app.$['android:networkSecurityConfig']='@xml/ray_network_security';
   app.activity=(app.activity||[]).filter(a=>a.$['android:name']!=='.OverlayActivity');
   app.activity.push({$: {'android:name':'.OverlayActivity','android:exported':'true','android:label':'Check with Ray','android:theme':'@style/Theme.RayTranslucent','android:launchMode':'singleTask','android:excludeFromRecents':'true'},'intent-filter': ['android.intent.action.PROCESS_TEXT','android.intent.action.SEND'].map(action=>({action:[{$:{'android:name':action}}],category:[{$:{'android:name':'android.intent.category.DEFAULT'}}],data:[{$:{'android:mimeType':'text/plain'}}]}))});
   app.receiver=(app.receiver||[]).filter(a=>a.$['android:name']!=='.RayWidgetProvider');

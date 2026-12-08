@@ -11,16 +11,29 @@ import expo.modules.ReactActivityDelegateWrapper
 
 class OverlayActivity : ReactActivity() {
   private fun prepare(i: Intent) {
+    if (i.action == Intent.ACTION_VIEW && i.data?.host == "scan-clipboard") {
+      i.putExtra("raySharedText", "__RAY_SCAN_CLIPBOARD__")
+      return
+    }
     if (i.action != Intent.ACTION_PROCESS_TEXT && i.action != Intent.ACTION_SEND) return
     val text = when (i.action) {
       Intent.ACTION_PROCESS_TEXT -> i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
       Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
       else -> null
     } ?: ""
-    i.data = Uri.parse("ray://check?text=" + Uri.encode(text))
+    i.putExtra("raySharedText", text)
+    i.action = Intent.ACTION_VIEW
+    i.data = null
   }
   override fun onCreate(savedInstanceState: Bundle?) { prepare(intent); super.onCreate(null) }
   override fun onNewIntent(intent: Intent) { prepare(intent); super.onNewIntent(intent); setIntent(intent) }
   override fun getMainComponentName(): String = "main"
-  override fun createReactActivityDelegate(): ReactActivityDelegate = ReactActivityDelegateWrapper(this, BuildConfig.IS_NEW_ARCHITECTURE_ENABLED, DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled))
+  override fun createReactActivityDelegate(): ReactActivityDelegate {
+    val delegate = object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+      override fun getLaunchOptions(): Bundle = Bundle().apply {
+        putString("raySharedText", intent.getStringExtra("raySharedText"))
+      }
+    }
+    return ReactActivityDelegateWrapper(this, BuildConfig.IS_NEW_ARCHITECTURE_ENABLED, delegate)
+  }
 }
