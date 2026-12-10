@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Translucent Liquid Glass base letting Android wallpaper shine through -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient
+                android:angle="135"
+                android:startColor="#52FFFFFF"
+                android:centerColor="#2E1E293B"
+                android:endColor="#450F172A" />
+            <stroke
+                android:width="1.2dp"
+                android:color="#8CFFFFFF" />
+        </shape>
+    </item>
+
+    <!-- Top curved-lens caustic specular highlight sheen -->
+    <item android:bottom="70dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="28dp"
+                android:topRightRadius="28dp"
+                android:bottomLeftRadius="0dp"
+                android:bottomRightRadius="0dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#38FFFFFF"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

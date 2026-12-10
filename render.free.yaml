@@ -10,6 +10,10 @@ services:
     healthCheckPath: /health
     envVars:
       - key: COINGECKO_API_TIER
-        value: demo
+        value: analyst
+      - key: UNIVERSE_REFRESH_SECONDS
+        value: "30"
+      - key: LLM_PROVIDER
+        value: auto
       - key: SOLANA_RPC_URL
         value: https://api.devnet.solana.com

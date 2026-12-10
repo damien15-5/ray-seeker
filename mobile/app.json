@@ -1,1 +1,26 @@
-{"expo":{"name":"Ray","slug":"ray","version":"1.0.0","orientation":"portrait","scheme":"ray","userInterfaceStyle":"dark","icon":"./assets/icon.png","splash":{"backgroundColor":"#0B0F14"},"android":{"package":"app.ray.seeker"},"plugins":["./plugins/withRayNativeAndroid"]}}
+{
+  "expo": {
+    "name": "Ray",
+    "slug": "ray",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "ray",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#E8F0FE"
+    },
+    "android": {
+      "package": "app.ray.seeker",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#E8F0FE"
+      }
+    },
+    "plugins": [
+      "./plugins/withRayNativeAndroid"
+    ]
+  }
+}

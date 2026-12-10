@@ -1,0 +1,2 @@
+[functions.ray-api]
+verify_jwt = false

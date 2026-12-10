@@ -8,9 +8,22 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_RAY_API_URL": "https://utyotajopicntbdbkbgk.supabase.co/functions/v1/ray-api"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     },
-    "production": {}
+    "production": {
+      "env": {
+        "EXPO_PUBLIC_RAY_API_URL": "https://utyotajopicntbdbkbgk.supabase.co/functions/v1/ray-api"
+      },
+      "android": {
+        "buildType": "apk"
+      }
+    }
   },
   "submit": {
     "production": {}
