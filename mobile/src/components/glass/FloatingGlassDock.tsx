@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useGlassTheme } from '../../theme/glassTheme';
 
-export type GlassDockTab = 'home' | 'mirrors' | 'score' | 'rules';
+export type GlassDockTab = 'home' | 'score' | 'rules';
 
 export interface FloatingGlassDockProps {
   activeTab: GlassDockTab;
@@ -22,9 +22,8 @@ interface DockItemConfig {
 
 const DOCK_ITEMS: readonly DockItemConfig[] = [
   { key: 'home', label: 'Scan', icon: 'scan-outline', activeIcon: 'scan' },
-  { key: 'mirrors', label: 'Mirrors', icon: 'git-compare-outline', activeIcon: 'git-compare' },
-  { key: 'score', label: 'Score', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
-  { key: 'rules', label: 'Rules', icon: 'options-outline', activeIcon: 'options' },
+  { key: 'score', label: 'You vs Ray', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
+  { key: 'rules', label: 'Settings', icon: 'settings-outline', activeIcon: 'settings' },
 ];
 
 function DockTabButton({

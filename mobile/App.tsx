@@ -1,9 +1,12 @@
 import './src/polyfills';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
   Linking,
   NativeModules,
+  PermissionsAndroid,
+  Platform,
   SafeAreaView,
   StatusBar,
   StyleSheet,
@@ -19,28 +22,56 @@ import {
   MirrorEntry,
   ResolveMirrorResponse,
   ScoreboardResult,
+  StockEntry,
   TreasuryStatus,
   UniverseResponse,
   UniverseToken,
 } from './src/services/api';
-import { extractSolanaAddress } from './src/services/address';
-import { connectWallet, signAndSendMirrorTrade } from './src/hooks/useMwaWallet';
-import { defaults as ruleDefaults, useGuardrailRules } from './src/hooks/useGuardrailRules';
+import {
+  ClipboardCandidate,
+  detectClipboardCandidate,
+  extractSolanaAddress,
+  isValidScanInput,
+} from './src/services/address';
+import {
+  clearWalletAuthToken,
+  connectWallet,
+  signAndSendMirrorTrade,
+} from './src/hooks/useMwaWallet';
+import { useGuardrailRules } from './src/hooks/useGuardrailRules';
 import { ThemeProvider, useGlassTheme } from './src/theme/glassTheme';
 import {
   AmbientBackground,
+  CameraScannerModal,
   FloatingGlassDock,
   GlassDockTab,
   LiquidSplashView,
+  PasteToRayBanner,
 } from './src/components/glass';
 import { RayHomeScreen } from './src/screens/RayHomeScreen';
-import { MirrorsScreen } from './src/screens/MirrorsScreen';
 import { OverlaySheet } from './src/screens/OverlaySheet';
-import { ScoreboardScreen, ScoreboardTrade } from './src/screens/ScoreboardScreen';
+import {
+  ScoreboardScreen,
+  ScoreboardTrade,
+  YouVsRaySegment,
+} from './src/screens/ScoreboardScreen';
 import { RulesScreen } from './src/screens/RulesScreen';
 
 const WALLET_STORAGE_KEY = 'ray.wallet';
 const TRADES_STORAGE_KEY = 'ray.trades';
+const QUICK_SCAN_BAR_KEY = 'ray.quick_scan_bar';
+const FLOATING_BUBBLE_KEY = 'ray.floating_bubble';
+
+async function readClipboardWithFocusRetry(): Promise<string> {
+  const first = (await Clipboard.getStringAsync()).trim();
+  if (first || Platform.OS !== 'android') return first;
+  for (const delayMs of [180, 420]) {
+    await new Promise((r) => setTimeout(r, delayMs));
+    const retry = (await Clipboard.getStringAsync()).trim();
+    if (retry) return retry;
+  }
+  return '';
+}
 
 function openExplorerTx(signature: string) {
   Linking.openURL(`https://explorer.solana.com/tx/${signature}?cluster=devnet`).catch(() => {});
@@ -103,11 +134,13 @@ function computeOverrideMood(board: ScoreboardResult | null): string {
 function RayShell({ raySharedText }: { raySharedText?: string }) {
   const { mode, theme } = useGlassTheme();
   const [tab, setTab] = useState<GlassDockTab>('home');
+  const [scoreSegment, setScoreSegment] = useState<YouVsRaySegment>('board');
   const [wallet, setWallet] = useState('');
   const [walletHydrated, setWalletHydrated] = useState(false);
   const [showSplash, setShowSplash] = useState(() => !raySharedText);
   const [treasury, setTreasury] = useState<TreasuryStatus | null>(null);
   const [universe, setUniverse] = useState<UniverseResponse | null>(null);
+  const [stocks, setStocks] = useState<StockEntry[]>([]);
   const [mirrors, setMirrors] = useState<MirrorEntry[]>([]);
   const [mirrorsLoading, setMirrorsLoading] = useState(false);
   const [board, setBoard] = useState<ScoreboardResult | null>(null);
@@ -116,7 +149,14 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
   const [lastClaimSig, setLastClaimSig] = useState('');
   const [input, setInput] = useState('');
 
+  const [detectedCopy, setDetectedCopy] = useState<ClipboardCandidate | null>(null);
+  const lastSeenClipRef = useRef<string>('');
+  const [quickScanBar, setQuickScanBar] = useState(true);
+  const [floatingBubble, setFloatingBubble] = useState(false);
+  const pendingBubbleRef = useRef(false);
+
   const [overlayVisible, setOverlayVisible] = useState(Boolean(raySharedText));
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [result, setResult] = useState<CheckResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [tradeStep, setTradeStep] = useState<string | null>(null);
@@ -136,7 +176,16 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
       const data = await api.universe(forceRefresh);
       setUniverse(data);
     } catch {
-      // Keep last cached universe snapshot on transient error
+      // Keep cached widget ticker snapshot
+    }
+  }, []);
+
+  const loadStocks = useCallback(async () => {
+    try {
+      const data = await api.stocks();
+      setStocks(data.stocks ?? []);
+    } catch {
+      // Keep cached stocks list
     }
   }, []);
 
@@ -180,15 +229,17 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
     await Promise.allSettled([
       loadTreasury(),
       loadUniverse(true),
+      loadStocks(),
       loadMirrors(),
       wallet ? loadScoreboard(wallet, trades) : Promise.resolve(),
     ]);
-  }, [loadTreasury, loadUniverse, loadMirrors, loadScoreboard, wallet, trades]);
+  }, [loadTreasury, loadUniverse, loadStocks, loadMirrors, loadScoreboard, wallet, trades]);
 
-  // Initial load + 30s live universe polling
+  // Initial load + 30s background sync for home-screen widget
   useEffect(() => {
     loadTreasury();
     loadUniverse(false);
+    loadStocks();
     loadMirrors();
 
     AsyncStorage.getItem(WALLET_STORAGE_KEY)
@@ -206,12 +257,170 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
       })
       .catch(() => {});
 
+    AsyncStorage.getItem(QUICK_SCAN_BAR_KEY)
+      .then((v) => {
+        const enabled = v !== '0';
+        setQuickScanBar(enabled);
+        if (enabled) {
+          NativeModules.RayWidget?.showQuickScanNotification?.();
+        }
+      })
+      .catch(() => {});
+
+    AsyncStorage.getItem(FLOATING_BUBBLE_KEY)
+      .then(async (v) => {
+        if (v === '1') {
+          const canDraw = await NativeModules.RayWidget?.canDrawOverlays?.();
+          if (canDraw) {
+            setFloatingBubble(true);
+            NativeModules.RayWidget?.showFloatingBubble?.();
+          }
+        }
+      })
+      .catch(() => {});
+
     const timer = setInterval(() => {
       loadUniverse(false);
     }, 30_000);
 
     return () => clearInterval(timer);
   }, [loadTreasury, loadUniverse, loadMirrors]);
+
+  // Zero-friction auto copy detection when app returns to foreground
+  const inspectClipboard = useCallback(async () => {
+    if (raySharedText || showSplash || overlayVisible) return;
+    try {
+      const raw = await readClipboardWithFocusRetry();
+      if (!raw || raw === lastSeenClipRef.current || raw === wallet) return;
+      const candidate = detectClipboardCandidate(raw);
+      if (candidate) {
+        lastSeenClipRef.current = raw;
+        setDetectedCopy(candidate);
+      }
+    } catch {
+      // Clipboard access optional
+    }
+  }, [raySharedText, showSplash, overlayVisible, wallet]);
+
+  useEffect(() => {
+    if (!showSplash && quickScanBar) {
+      if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+        PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
+          .then((has) => {
+            if (has) {
+              NativeModules.RayWidget?.showQuickScanNotification?.();
+            } else {
+              PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS)
+                .then((res) => {
+                  if (res === PermissionsAndroid.RESULTS.GRANTED) {
+                    NativeModules.RayWidget?.showQuickScanNotification?.();
+                  }
+                })
+                .catch(() => {});
+            }
+          })
+          .catch(() => {});
+      } else {
+        NativeModules.RayWidget?.showQuickScanNotification?.();
+      }
+    }
+  }, [showSplash, quickScanBar]);
+
+  const toggleQuickScanBar = useCallback(async (enabled: boolean) => {
+    if (enabled && Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+      try {
+        const res = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+        );
+        if (res !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert(
+            'Notification Permission',
+            'Enable notifications in Android Settings so Ray can show the 1-tap Paste to Ray status-bar shortcut.',
+          );
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
+    setQuickScanBar(enabled);
+    await AsyncStorage.setItem(QUICK_SCAN_BAR_KEY, enabled ? '1' : '0').catch(() => {});
+    if (enabled) {
+      NativeModules.RayWidget?.showQuickScanNotification?.();
+    } else {
+      NativeModules.RayWidget?.hideQuickScanNotification?.();
+    }
+  }, []);
+
+  const toggleFloatingBubble = useCallback(async (enabled: boolean) => {
+    if (!enabled) {
+      setFloatingBubble(false);
+      pendingBubbleRef.current = false;
+      await AsyncStorage.setItem(FLOATING_BUBBLE_KEY, '0').catch(() => {});
+      NativeModules.RayWidget?.hideFloatingBubble?.();
+      return;
+    }
+    try {
+      const allowed = await NativeModules.RayWidget?.canDrawOverlays?.();
+      if (!allowed) {
+        pendingBubbleRef.current = true;
+        Alert.alert(
+          'Display Over X & Other Apps',
+          'Allow Ray to draw a small draggable bubble over X, Telegram & Chrome so you can tap it anytime after copying a coin.',
+          [
+            {
+              text: 'Cancel',
+              style: 'cancel',
+              onPress: () => {
+                pendingBubbleRef.current = false;
+              },
+            },
+            {
+              text: 'Open Settings',
+              onPress: () => {
+                NativeModules.RayWidget?.requestOverlayPermission?.();
+              },
+            },
+          ],
+        );
+        return;
+      }
+      const shown = await NativeModules.RayWidget?.showFloatingBubble?.();
+      if (shown) {
+        setFloatingBubble(true);
+        pendingBubbleRef.current = false;
+        await AsyncStorage.setItem(FLOATING_BUBBLE_KEY, '1').catch(() => {});
+      }
+    } catch {
+      Alert.alert('Floating Bubble', 'Unable to enable floating bubble on this device.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showSplash) {
+      inspectClipboard();
+    }
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        inspectClipboard();
+        if (pendingBubbleRef.current) {
+          NativeModules.RayWidget?.canDrawOverlays?.()
+            .then(async (ok: boolean) => {
+              if (ok && pendingBubbleRef.current) {
+                pendingBubbleRef.current = false;
+                const shown = await NativeModules.RayWidget?.showFloatingBubble?.();
+                if (shown) {
+                  setFloatingBubble(true);
+                  await AsyncStorage.setItem(FLOATING_BUBBLE_KEY, '1').catch(() => {});
+                }
+              }
+            })
+            .catch(() => {});
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [inspectClipboard, showSplash]);
 
   // Push live ROI + 30s universe ticker into native Android home-screen widget
   useEffect(() => {
@@ -234,7 +443,7 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
     }
   }, [board, universe]);
 
-  // Refresh scoreboard when switching to Score tab or after trades update
+  // Refresh scoreboard when switching to You vs Ray tab
   useEffect(() => {
     if (tab === 'score' && wallet) {
       loadScoreboard(wallet, trades);
@@ -283,6 +492,7 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
           setWallet('');
           setBoard(null);
           await AsyncStorage.removeItem(WALLET_STORAGE_KEY);
+          await clearWalletAuthToken();
           setShowSplash(true);
         },
       },
@@ -309,18 +519,20 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
 
   const scan = useCallback(
     async (text: string) => {
-      const address = extractSolanaAddress(text);
-      setInput(text);
+      const trimmed = (text || '').trim();
+      setDetectedCopy(null);
+      setInput(trimmed);
       setResult(null);
       setTradeStep(null);
       setOverlayVisible(true);
-      if (!address) {
-        Alert.alert('No Solana address found', 'Paste or share a valid Solana contract address.');
+      if (!isValidScanInput(trimmed)) {
+        Alert.alert('Enter a coin', 'Paste a Solana contract address, post link, or token name.');
+        setOverlayVisible(false);
         return;
       }
       try {
         setBusy(true);
-        const checked = await api.check(address, rules);
+        const checked = await api.check(trimmed, rules);
         setResult(checked);
       } catch (e) {
         Alert.alert('Ray Reality Check', e instanceof Error ? e.message : String(e));
@@ -335,27 +547,25 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
     try {
       const text = await Clipboard.getStringAsync();
       if (!text.trim()) {
-        Alert.alert('Clipboard empty', 'Copy a Solana contract address or tweet first.');
+        Alert.alert('Clipboard empty', 'Copy a Solana contract, token name, or link first.');
         return;
       }
-      setInput(text);
+      lastSeenClipRef.current = text.trim();
       await scan(text);
     } catch (e) {
       Alert.alert('Clipboard', e instanceof Error ? e.message : String(e));
     }
   }, [scan]);
 
-  // Deep links & external Android overlay intents (PROCESS_TEXT / ACTION_SEND / ray://)
+  // Deep links & external Android overlay intents (PROCESS_TEXT / ACTION_SEND / QS Tile / ray://)
   useEffect(() => {
     const handleUrl = async (url: string | null) => {
       if (!url) return;
       if (url.startsWith('ray://scan-clipboard')) {
-        const text = await Clipboard.getStringAsync();
-        setInput(text);
+        const text = await readClipboardWithFocusRetry();
         await scan(text);
       } else if (url.startsWith('ray://check')) {
         const text = decodeURIComponent(url.split('text=')[1] || '');
-        setInput(text);
         await scan(text);
       }
     };
@@ -368,14 +578,10 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
     if (!raySharedText) return;
     setOverlayVisible(true);
     if (raySharedText === '__RAY_SCAN_CLIPBOARD__') {
-      Clipboard.getStringAsync()
-        .then((text) => {
-          setInput(text);
-          return scan(text);
-        })
+      readClipboardWithFocusRetry()
+        .then((text) => scan(text))
         .catch(() => {});
     } else {
-      setInput(raySharedText);
       scan(raySharedText);
     }
   }, [raySharedText, scan]);
@@ -383,7 +589,6 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
   const closeOverlay = useCallback(() => {
     setOverlayVisible(false);
     setTradeStep(null);
-    // RayPackage.closeOverlay() safely finishes ONLY OverlayActivity (no-op on MainActivity).
     NativeModules.RayWidget?.closeOverlay();
   }, []);
 
@@ -398,10 +603,15 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
       const sig = res.signature || res.transaction_signature || '';
       setLastClaimSig(sig);
       await loadTreasury();
-      Alert.alert('0.20 Devnet SOL Sent', 'Real Devnet SOL has landed in your wallet.', [
-        ...(sig ? [{ text: 'View on Explorer', onPress: () => openExplorerTx(sig) }] : []),
-        { text: 'Done' },
-      ]);
+      const txUrl = sig ? `https://explorer.solana.com/tx/${sig}?cluster=devnet` : '';
+      Alert.alert(
+        '0.20 Devnet SOL Sent',
+        txUrl ? `Real Devnet SOL landed in your wallet.\n\n${txUrl}` : 'Real Devnet SOL landed in your wallet.',
+        [
+          ...(sig ? [{ text: 'View on Explorer', onPress: () => openExplorerTx(sig) }] : []),
+          { text: 'Done' },
+        ],
+      );
     } catch (e) {
       Alert.alert('Devnet Faucet', e instanceof Error ? e.message : String(e));
     } finally {
@@ -410,7 +620,11 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
   }, [ensureWallet, treasury, loadTreasury]);
 
   const executeTrade = useCallback(
-    async (follow: boolean) => {
+    async (
+      target: 'counter' | 'scanned',
+      solAmount: number,
+      decision: 'follow' | 'override',
+    ) => {
       try {
         setBusy(true);
         setTradeStep('Linking Devnet wallet via Mobile Wallet Adapter…');
@@ -419,19 +633,23 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
         if (treasury && Number(treasury.balance_sol) < 0.01) {
           throw new Error('Treasury empty — refill pending.');
         }
-        const address = follow
-          ? result?.counter_pick?.address || ''
-          : result?.token?.address || extractSolanaAddress(input) || '';
+        const address =
+          target === 'counter'
+            ? result?.counter_pick?.address || ''
+            : result?.token?.address || extractSolanaAddress(input) || '';
         if (!address) {
           throw new Error('No quoted token address is available for this trade.');
         }
 
-        setTradeStep('Fetching live CoinGecko quote & resolving Devnet SPL mirror…');
+        setTradeStep('Deploying Devnet SPL contract & fetching live CoinGecko quote…');
+        const recommendedAddress =
+          decision === 'override' ? result?.counter_pick?.address || null : null;
         const built = await api.trade(
           activeWallet,
           address,
-          rules.trade_size_sol,
-          follow ? 'follow' : 'override',
+          solAmount,
+          decision,
+          recommendedAddress,
         );
         const encoded = built.transaction_base64 || built.transaction || built.base64_transaction;
         if (!encoded) {
@@ -446,15 +664,15 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
             signature: sig,
             wallet: activeWallet,
             token_address: address,
-            side: follow ? 'Ray' : 'You',
-            sol_amount: rules.trade_size_sol,
+            side: decision === 'follow' ? 'Ray' : 'You',
+            sol_amount: solAmount,
           },
           ...trades,
         ];
         setTrades(nextTrades);
         await AsyncStorage.setItem(TRADES_STORAGE_KEY, JSON.stringify(nextTrades));
 
-        setTradeStep('Confirming Devnet mirror mint on-chain…');
+        setTradeStep('Confirming tokens in your Devnet wallet…');
         for (let attempt = 0; attempt < 5; attempt++) {
           try {
             await api.confirm(activeWallet, sig);
@@ -472,10 +690,11 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
           loadScoreboard(activeWallet, nextTrades),
         ]);
 
+        const txUrl = `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
         setTradeStep(null);
         Alert.alert(
-          'Devnet Mirror Trade Confirmed',
-          `Minted ${built.symbol || 'mirror token'} to your Devnet wallet.`,
+          'Devnet Token Minted',
+          `${built.symbol || 'Token'} (${solAmount} SOL) is now in your Devnet wallet.\n\n${txUrl}`,
           [
             { text: 'View on Explorer', onPress: () => openExplorerTx(sig) },
             { text: 'Done', onPress: closeOverlay },
@@ -483,7 +702,7 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
         );
       } catch (e) {
         setTradeStep(null);
-        Alert.alert('Mirror Trade', e instanceof Error ? e.message : String(e));
+        Alert.alert('Trade Execution', e instanceof Error ? e.message : String(e));
       } finally {
         setBusy(false);
       }
@@ -493,7 +712,6 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
       treasury,
       result,
       input,
-      rules.trade_size_sol,
       trades,
       loadMirrors,
       loadTreasury,
@@ -521,7 +739,6 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
     Alert.alert('Copied', `${label} copied to clipboard.`);
   }, []);
 
-  // When launched externally via OverlayActivity over X/Telegram, keep root background transparent!
   if (raySharedText && overlayVisible) {
     return (
       <View style={styles.transparentRoot}>
@@ -532,8 +749,10 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
           tradeStep={tradeStep}
           tradeSizeSol={rules.trade_size_sol}
           wallet={wallet}
-          onFollowRay={() => executeTrade(true)}
-          onOverrideRay={() => executeTrade(false)}
+          onBuySafe={(amt) => executeTrade('scanned', amt, 'follow')}
+          onFollowRay={(amt) => executeTrade('counter', amt, 'follow')}
+          onOverrideRay={(amt) => executeTrade('scanned', amt, 'override')}
+          onClaimFaucet={claimFaucet}
           onClose={closeOverlay}
           onCopyAddress={handleCopyAddress}
           onOpenExplorerUrl={openExplorerUrl}
@@ -554,31 +773,26 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
             <RayHomeScreen
               wallet={wallet}
               treasury={treasury}
-              universe={universe}
+              stocks={stocks}
               input={input}
               onChangeInput={setInput}
               onScan={scan}
               onPasteAndScan={pasteAndScan}
+              onOpenCamera={() => setCameraOpen(true)}
               onClaimFaucet={claimFaucet}
               onConnectWallet={handleWalletPress}
-              onOpenMirrors={() => setTab('mirrors')}
+              onOpenContracts={() => {
+                setScoreSegment('contracts');
+                setTab('score');
+              }}
               lastClaimSig={lastClaimSig}
               onOpenExplorer={openExplorerTx}
+              onCopyUrl={handleCopyAddress}
               busy={busy}
               onRefreshAll={refreshAll}
               onAddWidget={handleAddWidget}
-            />
-          )}
-
-          {tab === 'mirrors' && (
-            <MirrorsScreen
-              mirrors={mirrors}
-              loading={mirrorsLoading}
-              onRefresh={loadMirrors}
-              onResolveAndDeploy={handleResolveAndDeployMirror}
-              onScanAndMint={(addr) => scan(addr)}
-              onCopyAddress={handleCopyAddress}
-              onOpenExplorerUrl={openExplorerUrl}
+              floatingBubble={floatingBubble}
+              onToggleFloatingBubble={toggleFloatingBubble}
             />
           )}
 
@@ -588,6 +802,15 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
               board={board}
               trades={trades}
               loading={boardLoading}
+              segment={scoreSegment}
+              onChangeSegment={setScoreSegment}
+              mirrors={mirrors}
+              mirrorsLoading={mirrorsLoading}
+              onRefreshMirrors={loadMirrors}
+              onResolveAndDeploy={handleResolveAndDeployMirror}
+              onScanAndMint={(addr) => scan(addr)}
+              onCopyAddress={handleCopyAddress}
+              onOpenExplorerUrl={openExplorerUrl}
               onRefresh={() => loadScoreboard(wallet, trades)}
               onConnectWallet={handleWalletPress}
               onOpenExplorerTx={openExplorerTx}
@@ -599,13 +822,27 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
           {tab === 'rules' && (
             <RulesScreen
               rules={rules}
+              wallet={wallet}
+              quickScanBar={quickScanBar}
+              onToggleQuickScanBar={toggleQuickScanBar}
+              floatingBubble={floatingBubble}
+              onToggleFloatingBubble={toggleFloatingBubble}
               onUpdate={update}
-              onReset={() => update(ruleDefaults)}
+              onConnectWallet={handleWalletPress}
+              onAddWidget={handleAddWidget}
             />
           )}
         </View>
 
         <FloatingGlassDock activeTab={tab} onSelect={setTab} />
+
+        {!showSplash && !overlayVisible ? (
+          <PasteToRayBanner
+            candidate={detectedCopy}
+            onPasteToRay={(raw) => scan(raw)}
+            onDismiss={() => setDetectedCopy(null)}
+          />
+        ) : null}
 
         {overlayVisible && (
           <View style={StyleSheet.absoluteFill}>
@@ -615,14 +852,25 @@ function RayShell({ raySharedText }: { raySharedText?: string }) {
               tradeStep={tradeStep}
               tradeSizeSol={rules.trade_size_sol}
               wallet={wallet}
-              onFollowRay={() => executeTrade(true)}
-              onOverrideRay={() => executeTrade(false)}
+              onBuySafe={(amt) => executeTrade('scanned', amt, 'follow')}
+              onFollowRay={(amt) => executeTrade('counter', amt, 'follow')}
+              onOverrideRay={(amt) => executeTrade('scanned', amt, 'override')}
+              onClaimFaucet={claimFaucet}
               onClose={closeOverlay}
               onCopyAddress={handleCopyAddress}
               onOpenExplorerUrl={openExplorerUrl}
             />
           </View>
         )}
+
+        <CameraScannerModal
+          visible={cameraOpen}
+          onClose={() => setCameraOpen(false)}
+          onDetected={(detectedQuery) => {
+            setCameraOpen(false);
+            scan(detectedQuery);
+          }}
+        />
         {!raySharedText && showSplash && (
           <LiquidSplashView
             visible={showSplash}

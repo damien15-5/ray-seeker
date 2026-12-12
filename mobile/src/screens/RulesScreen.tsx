@@ -2,272 +2,84 @@ import React from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  GlassButton,
   GlassCard,
   GlassSegmentedControl,
   GlassSegmentedOption,
-  GlassSlider,
 } from '../components/glass';
 import { Rules } from '../hooks/useGuardrailRules';
 import { tabularStyle, useGlassTheme } from '../theme/glassTheme';
 
 export interface RulesScreenProps {
   rules: Rules;
+  wallet: string;
+  quickScanBar: boolean;
+  onToggleQuickScanBar: (enabled: boolean) => void;
+  floatingBubble?: boolean;
+  onToggleFloatingBubble?: (enabled: boolean) => void;
   onUpdate: (patch: Partial<Rules>) => void;
-  onReset: () => void;
+  onConnectWallet: () => void;
+  onAddWidget?: () => void;
 }
 
-type BadgeTone = 'safe' | 'caution' | 'danger';
-
-interface SliderIndicator {
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  tone: BadgeTone;
-}
-
-const TRADE_SIZE_OPTIONS: readonly GlassSegmentedOption<number>[] = [
-  { label: '0.02 SOL', value: 0.02 },
-  { label: '0.05 SOL', value: 0.05 },
-  { label: '0.10 SOL', value: 0.1 },
+const CUTOFF_OPTIONS: readonly GlassSegmentedOption<number>[] = [
+  { label: '60 · Balanced', value: 60 },
+  { label: '75 · Strict', value: 75 },
 ];
 
-function getGtScoreIndicator(score: number): SliderIndicator {
-  if (score >= 70) return { label: 'Strict', icon: 'shield-checkmark-outline', tone: 'safe' };
-  if (score >= 40) return { label: 'Balanced', icon: 'shield-half-outline', tone: 'caution' };
-  return { label: 'Permissive', icon: 'warning-outline', tone: 'danger' };
-}
-
-function getTop10Indicator(pct: number): SliderIndicator {
-  if (pct <= 30) return { label: 'Tight', icon: 'pie-chart-outline', tone: 'safe' };
-  if (pct <= 55) return { label: 'Moderate', icon: 'pie-chart-outline', tone: 'caution' };
-  return { label: 'Loose', icon: 'alert-circle-outline', tone: 'danger' };
-}
-
-function getLiquidityIndicator(usd: number): SliderIndicator {
-  if (usd >= 100000) return { label: 'Deep Pool', icon: 'water-outline', tone: 'safe' };
-  if (usd >= 30000) return { label: 'Standard', icon: 'water-outline', tone: 'caution' };
-  return { label: 'Thin Pool', icon: 'alert-circle-outline', tone: 'danger' };
-}
-
-interface TactileRuleSliderProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  minLabel: string;
-  maxLabel: string;
-  indicator: SliderIndicator;
-  formatValue: (v: number) => string;
-  onChange: (v: number) => void;
-}
-
-function TactileRuleSlider({
-  label,
-  value,
-  min,
-  max,
-  step,
-  minLabel,
-  maxLabel,
-  indicator,
-  formatValue,
-  onChange,
-}: TactileRuleSliderProps) {
-  const { theme } = useGlassTheme();
-
-  const toneColors = {
-    safe: {
-      bg: theme.safeSoft,
-      fg: theme.mode === 'light' ? '#047857' : theme.safe,
-    },
-    caution: {
-      bg: theme.cautionSoft,
-      fg: theme.mode === 'light' ? '#92400E' : theme.caution,
-    },
-    danger: {
-      bg: theme.dangerSoft,
-      fg: theme.mode === 'light' ? '#B91C1C' : theme.danger,
-    },
-  }[indicator.tone];
-
-  const canDecrement = value > min;
-  const canIncrement = value < max;
-
-  const stepValue = (delta: number) => {
-    const next = Math.max(min, Math.min(max, Number((value + delta).toFixed(4))));
-    onChange(next);
-  };
-
-  return (
-    <View style={styles.sliderModule}>
-      <View style={styles.badgeBar}>
-        <View
-          style={[
-            styles.indicatorBadge,
-            { backgroundColor: toneColors.bg, borderColor: toneColors.fg },
-          ]}
-        >
-          <View style={[styles.indicatorDot, { backgroundColor: toneColors.fg }]} />
-          <Ionicons name={indicator.icon} size={13} color={toneColors.fg} />
-          <Text style={[styles.indicatorText, { color: toneColors.fg }]}>{indicator.label}</Text>
-        </View>
-        <Text style={[styles.boundsText, tabularStyle, { color: theme.inkMuted }]}>
-          {minLabel} – {maxLabel}
-        </Text>
-      </View>
-
-      <View style={styles.sliderControlRow}>
-        <Pressable
-          onPress={() => stepValue(-step)}
-          disabled={!canDecrement}
-          accessibilityRole="button"
-          accessibilityLabel={`Decrease ${label}`}
-          accessibilityState={{ disabled: !canDecrement }}
-          style={({ pressed }) => [
-            styles.stepDetentBtn,
-            {
-              backgroundColor: theme.glassBgStrong,
-              borderColor: theme.glassBorder,
-              opacity: !canDecrement ? 0.38 : pressed ? 0.72 : 1,
-            },
-          ]}
-        >
-          <Ionicons name="remove" size={18} color={theme.ink} />
-        </Pressable>
-
-        <GlassSlider
-          label={label}
-          value={value}
-          min={min}
-          max={max}
-          step={step}
-          formatValue={formatValue}
-          onChange={onChange}
-          style={styles.sliderFlex}
-        />
-
-        <Pressable
-          onPress={() => stepValue(step)}
-          disabled={!canIncrement}
-          accessibilityRole="button"
-          accessibilityLabel={`Increase ${label}`}
-          accessibilityState={{ disabled: !canIncrement }}
-          style={({ pressed }) => [
-            styles.stepDetentBtn,
-            {
-              backgroundColor: theme.glassBgStrong,
-              borderColor: theme.glassBorder,
-              opacity: !canIncrement ? 0.38 : pressed ? 0.72 : 1,
-            },
-          ]}
-        >
-          <Ionicons name="add" size={18} color={theme.ink} />
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
-export function RulesScreen({ rules, onUpdate, onReset }: RulesScreenProps) {
-  const { theme } = useGlassTheme();
+export function RulesScreen({
+  rules,
+  wallet,
+  quickScanBar,
+  onToggleQuickScanBar,
+  floatingBubble = false,
+  onToggleFloatingBubble,
+  onUpdate,
+  onConnectWallet,
+  onAddWidget,
+}: RulesScreenProps) {
+  const { mode, theme, toggleTheme } = useGlassTheme();
   const uncheckedTrack =
-    theme.mode === 'dark' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.20)';
+    mode === 'dark' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.20)';
+  const activeCutoff = rules.min_safety_score <= 65 ? 60 : 75;
+  const walletShort = wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-6)}` : 'Not connected';
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.headerBlock}>
-        <Text style={[styles.title, { color: theme.ink }]}>Guardrails</Text>
+        <Text style={[styles.title, { color: theme.ink }]}>Settings</Text>
         <Text style={[styles.subtitle, { color: theme.inkMuted }]}>
-          Deterministic CoinGecko thresholds applied before every trade.
+          Smart-chain protection level, wallet &amp; glass theme.
         </Text>
       </View>
 
-      {/* Control Center Liquid-Fill Sliders */}
-      <GlassCard strong radius={30} padding={20}>
-        <View style={styles.slidersStack}>
-          <TactileRuleSlider
-            label="Minimum GT Safety Score"
-            value={rules.min_gt_score}
-            min={0}
-            max={95}
-            step={5}
-            minLabel="0"
-            maxLabel="95"
-            indicator={getGtScoreIndicator(rules.min_gt_score)}
-            formatValue={(v) => `${v} / 100`}
-            onChange={(min_gt_score) => onUpdate({ min_gt_score })}
-          />
-          <View style={[styles.sliderDivider, { backgroundColor: theme.glassHairline }]} />
-          <TactileRuleSlider
-            label="Max Top-10 Holder Share"
-            value={rules.max_top10_pct}
-            min={10}
-            max={95}
-            step={5}
-            minLabel="10%"
-            maxLabel="95%"
-            indicator={getTop10Indicator(rules.max_top10_pct)}
-            formatValue={(v) => `${v}%`}
-            onChange={(max_top10_pct) => onUpdate({ max_top10_pct })}
-          />
-          <View style={[styles.sliderDivider, { backgroundColor: theme.glassHairline }]} />
-          <TactileRuleSlider
-            label="Minimum Pool Liquidity"
-            value={rules.min_liquidity_usd}
-            min={10000}
-            max={500000}
-            step={10000}
-            minLabel="$10k"
-            maxLabel="$500k"
-            indicator={getLiquidityIndicator(rules.min_liquidity_usd)}
-            formatValue={(v) => `$${Math.round(v / 1000)}k`}
-            onChange={(min_liquidity_usd) => onUpdate({ min_liquidity_usd })}
-          />
-        </View>
+      {/* Safety Cutoff */}
+      <GlassCard strong radius={28} padding={18}>
+        <Text style={[styles.sectionTitle, { color: theme.ink }]}>Risk Cutoff Score</Text>
+        <Text style={[styles.sectionSub, { color: theme.inkMuted }]}>
+          Tokens below this on-chain safety score trigger Ray&apos;s warning and counter-pick.
+        </Text>
+        <GlassSegmentedControl
+          options={CUTOFF_OPTIONS}
+          value={activeCutoff}
+          onChange={(min_safety_score) => onUpdate({ min_safety_score })}
+        />
       </GlassCard>
 
-      {/* Hairline-Divided Switches */}
-      <GlassCard radius={30} padding={18}>
-        <Pressable
-          onPress={() => onUpdate({ block_mint_auth: !rules.block_mint_auth })}
-          accessibilityRole="switch"
-          accessibilityLabel="Block active mint authority"
-          accessibilityState={{ checked: rules.block_mint_auth }}
-          style={styles.switchRow}
-        >
-          <View style={styles.switchCopy}>
-            <Text style={[styles.switchTitle, { color: theme.ink }]}>
-              Block Active Mint Authority
-            </Text>
-            <Text style={[styles.switchSub, { color: theme.inkMuted }]}>
-              Flag tokens whose supply can still be inflated.
-            </Text>
-          </View>
-          <Switch
-            value={rules.block_mint_auth}
-            onValueChange={(block_mint_auth) => onUpdate({ block_mint_auth })}
-            trackColor={{ false: uncheckedTrack, true: theme.safe }}
-            thumbColor="#FFFFFF"
-            accessibilityLabel="Block active mint authority"
-          />
-        </Pressable>
-
-        <View style={[styles.divider, { backgroundColor: theme.glassHairline }]} />
-
+      {/* Essential Toggles */}
+      <GlassCard radius={28} padding={18}>
         <Pressable
           onPress={() => onUpdate({ prefer_tokenized_stocks: !rules.prefer_tokenized_stocks })}
           accessibilityRole="switch"
           accessibilityLabel="Prefer tokenized stocks"
           accessibilityState={{ checked: rules.prefer_tokenized_stocks }}
-          style={styles.switchRow}
+          style={styles.row}
         >
-          <View style={styles.switchCopy}>
-            <Text style={[styles.switchTitle, { color: theme.ink }]}>
+          <View style={styles.rowCopy}>
+            <Text style={[styles.rowTitle, { color: theme.ink }]}>
               Prefer Tokenized Stocks
             </Text>
-            <Text style={[styles.switchSub, { color: theme.inkMuted }]}>
-              Prioritize NVDAx and TSLAx as counter-picks.
+            <Text style={[styles.rowSub, { color: theme.inkMuted }]}>
+              Prioritize NVDAx and TSLAx when Ray suggests a safer play.
             </Text>
           </View>
           <Switch
@@ -278,26 +90,134 @@ export function RulesScreen({ rules, onUpdate, onReset }: RulesScreenProps) {
             accessibilityLabel="Prefer tokenized stocks"
           />
         </Pressable>
+
+        <View style={[styles.divider, { backgroundColor: theme.glassHairline }]} />
+
+        <Pressable
+          onPress={toggleTheme}
+          accessibilityRole="switch"
+          accessibilityLabel="Dark Liquid Glass"
+          accessibilityState={{ checked: mode === 'dark' }}
+          style={styles.row}
+        >
+          <View style={styles.rowCopy}>
+            <Text style={[styles.rowTitle, { color: theme.ink }]}>Dark Liquid Glass</Text>
+            <Text style={[styles.rowSub, { color: theme.inkMuted }]}>
+              Switch between Daylight Silk and Midnight Obsidian glass.
+            </Text>
+          </View>
+          <Switch
+            value={mode === 'dark'}
+            onValueChange={toggleTheme}
+            trackColor={{ false: uncheckedTrack, true: theme.accentAzure }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Dark Liquid Glass"
+          />
+        </Pressable>
+
+        <View style={[styles.divider, { backgroundColor: theme.glassHairline }]} />
+
+        <Pressable
+          onPress={() => onToggleQuickScanBar(!quickScanBar)}
+          accessibilityRole="switch"
+          accessibilityLabel="Status Bar Paste-to-Ray"
+          accessibilityState={{ checked: quickScanBar }}
+          style={styles.row}
+        >
+          <View style={styles.rowCopy}>
+            <Text style={[styles.rowTitle, { color: theme.ink }]}>Status Bar Paste-to-Ray</Text>
+            <Text style={[styles.rowSub, { color: theme.inkMuted }]}>
+              Keep a 1-tap shortcut in your notification shade when copying coins in X or Telegram.
+            </Text>
+          </View>
+          <Switch
+            value={quickScanBar}
+            onValueChange={onToggleQuickScanBar}
+            trackColor={{ false: uncheckedTrack, true: theme.safe }}
+            thumbColor="#FFFFFF"
+            accessibilityLabel="Status Bar Paste-to-Ray"
+          />
+        </Pressable>
+
+        {onToggleFloatingBubble ? (
+          <>
+            <View style={[styles.divider, { backgroundColor: theme.glassHairline }]} />
+            <Pressable
+              onPress={() => onToggleFloatingBubble(!floatingBubble)}
+              accessibilityRole="switch"
+              accessibilityLabel="Floating Ray Bubble over X and other apps"
+              accessibilityState={{ checked: floatingBubble }}
+              style={styles.row}
+            >
+              <View style={styles.rowCopy}>
+                <Text style={[styles.rowTitle, { color: theme.ink }]}>
+                  Floating Bubble Over X &amp; Apps
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.inkMuted }]}>
+                  Show a draggable Ray button over X, Telegram &amp; Chrome to scan your clipboard in one tap.
+                </Text>
+              </View>
+              <Switch
+                value={floatingBubble}
+                onValueChange={onToggleFloatingBubble}
+                trackColor={{ false: uncheckedTrack, true: theme.accentAzure }}
+                thumbColor="#FFFFFF"
+                accessibilityLabel="Floating Ray Bubble over X and other apps"
+              />
+            </Pressable>
+          </>
+        ) : null}
       </GlassCard>
 
-      {/* Segmented Trade Size */}
+      {/* Wallet & Home-Screen Widget */}
       <GlassCard radius={28} padding={18}>
-        <Text style={[styles.segmentTitle, { color: theme.ink }]}>
-          Default Devnet Trade Size
-        </Text>
-        <GlassSegmentedControl
-          options={TRADE_SIZE_OPTIONS}
-          value={rules.trade_size_sol}
-          onChange={(trade_size_sol) => onUpdate({ trade_size_sol })}
-        />
-      </GlassCard>
+        <Pressable
+          onPress={onConnectWallet}
+          accessibilityRole="button"
+          accessibilityLabel="Manage connected Solana wallet"
+          style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.72 }]}
+        >
+          <View style={styles.actionLeft}>
+            <View style={[styles.iconOrb, { backgroundColor: theme.safeSoft }]}>
+              <Ionicons name="wallet-outline" size={18} color={theme.safe} />
+            </View>
+            <View style={styles.rowCopy}>
+              <Text style={[styles.rowTitle, { color: theme.ink }]}>Solana Wallet (MWA)</Text>
+              <Text style={[styles.rowSub, tabularStyle, { color: theme.inkMuted }]}>
+                {walletShort}
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={theme.inkMuted} />
+        </Pressable>
 
-      <GlassButton
-        title="Reset Recommended Defaults"
-        onPress={onReset}
-        variant="ghost"
-        icon="refresh-outline"
-      />
+        {onAddWidget ? (
+          <>
+            <View style={[styles.divider, { backgroundColor: theme.glassHairline }]} />
+            <Pressable
+              onPress={onAddWidget}
+              accessibilityRole="button"
+              accessibilityLabel="Pin Ray widget to home screen"
+              style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.72 }]}
+            >
+              <View style={styles.actionLeft}>
+                <View style={[styles.iconOrb, { backgroundColor: theme.glassWell }]}>
+                  <Ionicons name="albums-outline" size={18} color={theme.accentAzure} />
+                </View>
+                <View style={styles.rowCopy}>
+                  <Text style={[styles.rowTitle, { color: theme.ink }]}>
+                    Pin Home-Screen Widget
+                  </Text>
+                  <Text style={[styles.rowSub, { color: theme.inkMuted }]}>
+                    Translucent glass tracker with You vs Ray mood.
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="add-circle-outline" size={20} color={theme.accentAzure} />
+            </Pressable>
+          </>
+        ) : null}
+      </GlassCard>
     </ScrollView>
   );
 }
@@ -321,78 +241,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 19,
   },
-  slidersStack: {
-    gap: 14,
-  },
-  sliderModule: {
-    gap: 8,
-  },
-  badgeBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  indicatorBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  indicatorDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  indicatorText: {
-    fontSize: 11.5,
+  sectionTitle: {
+    fontSize: 16,
     fontWeight: '700',
-    letterSpacing: 0.1,
+    marginBottom: 4,
   },
-  boundsText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+  sectionSub: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginBottom: 12,
   },
-  sliderControlRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
-  },
-  stepDetentBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sliderFlex: {
-    flex: 1,
-  },
-  sliderDivider: {
-    height: 1,
-    marginVertical: 2,
-  },
-  switchRow: {
-    minHeight: 56,
+  row: {
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
-  switchCopy: {
+  rowCopy: {
     flex: 1,
     gap: 2,
   },
-  switchTitle: {
+  rowTitle: {
     fontSize: 15,
     fontWeight: '700',
   },
-  switchSub: {
+  rowSub: {
     fontSize: 12.5,
     lineHeight: 17,
   },
@@ -400,10 +275,27 @@ const styles = StyleSheet.create({
     height: 1,
     marginVertical: 10,
   },
-  segmentTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 12,
+  actionRow: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 4,
+  },
+  actionLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  iconOrb: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
 });
 

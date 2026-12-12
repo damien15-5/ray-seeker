@@ -10,9 +10,15 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
-import { GlassButton, GlassCard } from '../components/glass';
-import { ScoreboardBucket, ScoreboardResult } from '../services/api';
+import {
+  GlassButton,
+  GlassCard,
+  GlassSegmentedControl,
+  GlassSegmentedOption,
+} from '../components/glass';
+import { MirrorEntry, ResolveMirrorResponse, ScoreboardBucket, ScoreboardResult } from '../services/api';
 import { tabularStyle, useGlassTheme } from '../theme/glassTheme';
+import { MirrorsScreen } from './MirrorsScreen';
 
 export interface ScoreboardTrade {
   signature: string;
@@ -22,17 +28,33 @@ export interface ScoreboardTrade {
   wallet: string;
 }
 
+export type YouVsRaySegment = 'board' | 'contracts';
+
 export interface ScoreboardScreenProps {
   wallet: string;
   board: ScoreboardResult | null;
   trades: ScoreboardTrade[];
   loading: boolean;
+  segment: YouVsRaySegment;
+  onChangeSegment: (seg: YouVsRaySegment) => void;
+  mirrors: MirrorEntry[];
+  mirrorsLoading: boolean;
+  onRefreshMirrors: () => void;
+  onResolveAndDeploy: (address: string) => Promise<ResolveMirrorResponse | null>;
+  onScanAndMint: (mainnetAddress: string) => void;
+  onCopyAddress: (addr: string, label: string) => void;
+  onOpenExplorerUrl: (url: string) => void;
   onRefresh: () => void;
   onConnectWallet: () => void;
   onOpenExplorerTx: (sig: string) => void;
   onOpenExplorerAddr: (addr: string) => void;
   onAddWidget?: () => void;
 }
+
+const SEGMENT_OPTIONS: readonly GlassSegmentedOption<YouVsRaySegment>[] = [
+  { label: 'Scoreboard', value: 'board' },
+  { label: 'Devnet Contracts', value: 'contracts' },
+];
 
 type MetricMode = 'roi' | 'pnl';
 type FocusedSeries = 'both' | 'ray' | 'you';
@@ -74,6 +96,15 @@ export function ScoreboardScreen({
   board,
   trades,
   loading,
+  segment,
+  onChangeSegment,
+  mirrors,
+  mirrorsLoading,
+  onRefreshMirrors,
+  onResolveAndDeploy,
+  onScanAndMint,
+  onCopyAddress,
+  onOpenExplorerUrl,
   onRefresh,
   onConnectWallet,
   onOpenExplorerTx,
@@ -146,7 +177,7 @@ export function ScoreboardScreen({
   const calloutInfo = useMemo(() => {
     if (focusedSeries === 'ray') {
       return {
-        label: 'Ray Picks',
+        label: 'Ray Recommendations',
         value: `${fmtRoi(board?.ray)} · ${fmtPnl(board?.ray?.pnl_usd)}`,
         accent: safeColor,
         soft: theme.safeSoft,
@@ -194,13 +225,33 @@ export function ScoreboardScreen({
   ]);
 
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={styles.scrollContent}
-      refreshControl={
-        <RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor={theme.ink} />
-      }
-    >
+    <View style={styles.screenRoot}>
+      <View style={styles.segmentWrap}>
+        <GlassSegmentedControl
+          options={SEGMENT_OPTIONS}
+          value={segment}
+          onChange={onChangeSegment}
+        />
+      </View>
+
+      {segment === 'contracts' ? (
+        <MirrorsScreen
+          mirrors={mirrors}
+          loading={mirrorsLoading}
+          onRefresh={onRefreshMirrors}
+          onResolveAndDeploy={onResolveAndDeploy}
+          onScanAndMint={onScanAndMint}
+          onCopyAddress={onCopyAddress}
+          onOpenExplorerUrl={onOpenExplorerUrl}
+        />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor={theme.ink} />
+          }
+        >
       <View style={styles.headerRow}>
         <View style={styles.headerCopy}>
           <Text style={[styles.title, { color: theme.ink }]}>You vs. Ray</Text>
@@ -329,7 +380,7 @@ export function ScoreboardScreen({
             onPress={() => toggleSeries('ray')}
             accessibilityRole="button"
             accessibilityState={{ selected: focusedSeries === 'ray' }}
-            accessibilityLabel="Highlight Ray Picks curve"
+            accessibilityLabel="Highlight Ray Recommendations curve"
             style={[
               styles.kpiCol,
               {
@@ -340,7 +391,7 @@ export function ScoreboardScreen({
               },
             ]}
           >
-            <Text style={[styles.kpiLabel, { color: theme.inkMuted }]}>Ray Picks</Text>
+            <Text style={[styles.kpiLabel, { color: theme.inkMuted }]}>Ray Recommendations</Text>
             <Text
               numberOfLines={1}
               adjustsFontSizeToFit
@@ -381,7 +432,7 @@ export function ScoreboardScreen({
         <Pressable
           onPress={cycleFocus}
           accessibilityRole="button"
-          accessibilityLabel="Interactive comparison curve. Tap to highlight Ray Picks or Your Overrides."
+          accessibilityLabel="Interactive comparison curve. Tap to highlight Ray Recommendations or Your Overrides."
           style={styles.chartBox}
           onLayout={(e) => {
             const w = Math.round(e.nativeEvent.layout.width);
@@ -485,7 +536,7 @@ export function ScoreboardScreen({
           >
             <View style={[styles.legendDot, { backgroundColor: theme.safe }]} />
             <Text style={[styles.legendText, { color: theme.inkSecondary }]}>
-              Ray Picks
+              Ray Recommendations
             </Text>
           </Pressable>
           <Pressable
@@ -583,6 +634,75 @@ export function ScoreboardScreen({
         )}
       </GlassCard>
 
+      {/* Ray Recommendations (Tracked Counter-Picks on Override Trades) */}
+      {board?.recommendations && board.recommendations.length > 0 ? (
+        <GlassCard radius={28} padding={18}>
+          <Text style={[styles.cardTitle, { color: theme.ink, marginBottom: 4 }]}>
+            Ray Recommendations
+          </Text>
+          <Text style={[styles.emptyCopy, { color: theme.inkMuted, marginBottom: 8 }]}>
+            What Ray recommended instead when you overrode a risk warning (priced live on Mainnet).
+          </Text>
+          {board.recommendations.map((rec, i) => {
+            const cur =
+              rec.current_price_usd != null
+                ? rec.current_price_usd >= 1
+                  ? `$${rec.current_price_usd.toFixed(2)}`
+                  : `$${rec.current_price_usd.toFixed(5)}`
+                : '—';
+            const ent =
+              rec.entry_price_usd >= 1
+                ? `$${rec.entry_price_usd.toFixed(2)}`
+                : `$${rec.entry_price_usd.toFixed(5)}`;
+            return (
+              <Pressable
+                key={`${rec.signature}-${rec.rec_address}`}
+                onPress={() => onScanAndMint(rec.rec_address)}
+                accessibilityRole="button"
+                accessibilityLabel={`Inspect Ray Recommendation ${rec.rec_symbol}`}
+                style={[
+                  styles.holdingRow,
+                  i > 0 && { borderTopWidth: 1, borderTopColor: theme.glassHairline },
+                ]}
+              >
+                <View style={styles.holdingLeft}>
+                  <View style={styles.holdingTop}>
+                    <Text style={[styles.holdingAmt, tabularStyle, { color: theme.ink }]}>
+                      {rec.rec_symbol} · ${rec.cost_usd.toFixed(2)}
+                    </Text>
+                    <View style={[styles.sidePill, { backgroundColor: theme.safeSoft }]}>
+                      <Text style={[styles.sidePillText, { color: safeColor }]}>
+                        Ray Recommendation
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.holdingSub, tabularStyle, { color: theme.inkMuted }]}>
+                    Entry {ent} → Live {cur}
+                  </Text>
+                </View>
+
+                <Text
+                  style={[
+                    styles.holdingPnl,
+                    tabularStyle,
+                    {
+                      color:
+                        rec.pnl_usd == null
+                          ? theme.inkMuted
+                          : rec.pnl_usd >= 0
+                            ? safeColor
+                            : dangerColor,
+                    },
+                  ]}
+                >
+                  {fmtPnl(rec.pnl_usd)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </GlassCard>
+      ) : null}
+
       {/* Recent Signed Activity */}
       {trades.length > 0 ? (
         <GlassCard radius={28} padding={18}>
@@ -600,12 +720,12 @@ export function ScoreboardScreen({
                 i > 0 && { borderTopWidth: 1, borderTopColor: theme.glassHairline },
               ]}
             >
-              <View>
+              <View style={styles.holdingLeft}>
                 <Text style={[styles.holdingAmt, tabularStyle, { color: theme.ink }]}>
                   {t.side} · {t.sol_amount} SOL
                 </Text>
-                <Text style={[styles.holdingSub, { color: theme.inkMuted }]}>
-                  {shortAddr(t.token_address)} · {shortAddr(t.signature)}
+                <Text selectable numberOfLines={1} style={[styles.holdingSub, { color: theme.accentAzure }]}>
+                  {`https://explorer.solana.com/tx/${t.signature}?cluster=devnet`}
                 </Text>
               </View>
               <Ionicons name="open-outline" size={16} color={theme.accentAzure} />
@@ -626,13 +746,23 @@ export function ScoreboardScreen({
 
       <Text style={[styles.attribution, { color: theme.inkMuted }]}>Powered by CoinGecko</Text>
     </ScrollView>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContent: {
+  screenRoot: {
+    flex: 1,
+  },
+  segmentWrap: {
     paddingHorizontal: 18,
     paddingTop: Platform.OS === 'android' ? 12 : 6,
+    paddingBottom: 6,
+  },
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingTop: 8,
     paddingBottom: 24,
     gap: 16,
   },

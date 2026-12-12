@@ -15,95 +15,90 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassCard } from '../components/glass';
-import { TreasuryStatus, UniverseResponse, UniverseToken } from '../services/api';
+import { StockEntry, TreasuryStatus } from '../services/api';
 import { tabularStyle, useGlassTheme } from '../theme/glassTheme';
 
 export interface RayHomeScreenProps {
   wallet: string;
   treasury: TreasuryStatus | null;
-  universe: UniverseResponse | null;
+  stocks: StockEntry[];
   input: string;
   onChangeInput: (v: string) => void;
   onScan: (text: string) => void;
   onPasteAndScan: () => void;
+  onOpenCamera: () => void;
   onClaimFaucet: () => void;
   onConnectWallet: () => void;
-  onOpenMirrors: () => void;
+  onOpenContracts: () => void;
   lastClaimSig: string;
   onOpenExplorer: (sig: string) => void;
+  onCopyUrl: (url: string, label: string) => void;
   busy: boolean;
   onRefreshAll: () => void;
   onAddWidget?: () => void;
+  floatingBubble?: boolean;
+  onToggleFloatingBubble?: (enabled: boolean) => void;
 }
+
+const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 const QUICK_CHIPS = [
   {
-    id: 'rugme',
-    label: 'LIBRA · Trap',
+    id: 'libra',
+    label: 'LIBRA',
     address: 'Bo9jh3wsmcC2AjakLWzNmKJ3SgtZmXEcSaW7L2FAvUsU',
     icon: 'alert-circle' as const,
     tone: 'danger' as const,
   },
   {
     id: 'jup',
-    label: 'JUP · DeFi',
+    label: 'Jupiter',
     address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
     icon: 'checkmark-circle' as const,
     tone: 'safe' as const,
   },
   {
     id: 'nvdax',
-    label: 'NVDAx · Stock',
+    label: 'NVDAx',
     address: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
     icon: 'layers' as const,
     tone: 'azure' as const,
   },
 ];
 
-const FALLBACK_TOKENS: UniverseToken[] = [
-  { address: 'So11111111111111111111111111111111111111112', symbol: 'SOL', name: 'Solana', mirror_symbol: 'dSOL', price_usd: null, price_change_24h_pct: null },
-  { address: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', symbol: 'JUP', name: 'Jupiter', mirror_symbol: 'dJUP', price_usd: null, price_change_24h_pct: null },
-  { address: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh', symbol: 'NVDAX', name: 'NVIDIA xStock', mirror_symbol: 'dNVDAX', price_usd: null, price_change_24h_pct: null },
-  { address: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB', symbol: 'TSLAX', name: 'Tesla xStock', mirror_symbol: 'dTSLAX', price_usd: null, price_change_24h_pct: null },
-  { address: 'Bo9jh3wsmcC2AjakLWzNmKJ3SgtZmXEcSaW7L2FAvUsU', symbol: 'LIBRA', name: 'LIBRA', mirror_symbol: 'dRUGME', price_usd: null, price_change_24h_pct: null },
-];
-
-function fmtUsd(v?: number | null): string {
-  if (v == null || !Number.isFinite(v)) return '—';
-  if (v >= 1000) return `$${v.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-  if (v >= 1) return `$${v.toFixed(2)}`;
-  if (v >= 0.01) return `$${v.toFixed(4)}`;
-  return `$${v.toFixed(6)}`;
-}
-
-function fmtPct(v?: number | null): string | null {
-  if (v == null || !Number.isFinite(v)) return null;
-  return `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
+function fmtStockUsd(val?: number | null): string {
+  if (val == null || !Number.isFinite(val)) return 'Live';
+  if (val >= 100) return `$${val.toFixed(2)}`;
+  if (val >= 1) return `$${val.toFixed(2)}`;
+  return `$${val.toFixed(4)}`;
 }
 
 export function RayHomeScreen({
   wallet,
   treasury,
-  universe,
+  stocks,
   input,
   onChangeInput,
   onScan,
   onPasteAndScan,
+  onOpenCamera,
   onClaimFaucet,
   onConnectWallet,
-  onOpenMirrors,
+  onOpenContracts,
   lastClaimSig,
   onOpenExplorer,
+  onCopyUrl,
   busy,
   onRefreshAll,
   onAddWidget,
+  floatingBubble = false,
+  onToggleFloatingBubble,
 }: RayHomeScreenProps) {
   const { mode, theme, toggleTheme } = useGlassTheme();
   const [refreshing, setRefreshing] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   const livePulse = useRef(new Animated.Value(0)).current;
-  const shimmerPulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     let mounted = true;
@@ -146,33 +141,6 @@ export function RayHomeScreen({
     return () => loop.stop();
   }, [livePulse, reduceMotion]);
 
-  const isUniverseLoading = universe === null;
-
-  useEffect(() => {
-    if (!isUniverseLoading || reduceMotion) {
-      shimmerPulse.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(shimmerPulse, {
-          toValue: 1,
-          duration: 900,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(shimmerPulse, {
-          toValue: 0,
-          duration: 900,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [isUniverseLoading, reduceMotion, shimmerPulse]);
-
   const liveOpacity = livePulse.interpolate({
     inputRange: [0, 1],
     outputRange: [1, 0.42],
@@ -181,27 +149,15 @@ export function RayHomeScreen({
     inputRange: [0, 1],
     outputRange: [1, 1.32],
   });
-  const shimmerOpacity = shimmerPulse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.42, 0.92],
-  });
 
-  // High-contrast accessible foregrounds tuned independently for light and dark glass
   const tones = useMemo(
     () => ({
       mutedText: mode === 'light' ? theme.inkMuted : theme.inkSecondary,
       safeText: mode === 'light' ? '#065F46' : '#6EE7B7',
       dangerText: mode === 'light' ? '#991B1B' : '#FCA5A5',
       azureText: mode === 'light' ? '#075985' : '#7DD3FC',
-      shimmerFill: mode === 'light' ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.14)',
-      shimmerBorder: mode === 'light' ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.16)',
     }),
     [mode, theme.inkMuted, theme.inkSecondary],
-  );
-
-  const tokens = useMemo(
-    () => (universe?.tokens?.length ? universe.tokens : FALLBACK_TOKENS),
-    [universe],
   );
 
   const handleRefresh = async () => {
@@ -214,7 +170,7 @@ export function RayHomeScreen({
   };
 
   const walletLabel = wallet ? `${wallet.slice(0, 4)}…${wallet.slice(-4)}` : 'Connect Wallet';
-  const reserveLabel = treasury ? `${Number(treasury.balance_sol).toFixed(2)} SOL` : 'Devnet';
+  const dripReserve = treasury ? `${Number(treasury.balance_sol).toFixed(1)} SOL` : 'Devnet';
 
   return (
     <ScrollView
@@ -224,7 +180,7 @@ export function RayHomeScreen({
         <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.ink} />
       }
     >
-      {/* Floating Top Bar */}
+      {/* Top Bar */}
       <View style={styles.topBar}>
         <View style={styles.brandGroup}>
           <Text style={[styles.brandWordmark, { color: theme.ink }]}>Ray</Text>
@@ -290,331 +246,417 @@ export function RayHomeScreen({
         </View>
       </View>
 
-      {/* Sculptural Hero Headline */}
-      <View style={styles.heroBlock}>
-        <Text style={[styles.heroTitle, { color: theme.ink }]}>Clarity before you sign.</Text>
-        <Text style={[styles.heroSub, { color: tones.mutedText }]}>
-          CoinGecko on-chain X-ray and Devnet mirror execution.
-        </Text>
-      </View>
-
-      {/* Liquid Glass Search Capsule */}
-      <GlassCard strong radius={30} padding={14}>
-        <View style={styles.searchRow}>
-          <TextInput
-            value={input}
-            onChangeText={onChangeInput}
-            placeholder="Paste Solana contract or post…"
-            placeholderTextColor={tones.mutedText}
-            autoCapitalize="none"
-            autoCorrect={false}
-            multiline
-            style={[styles.searchInput, { color: theme.ink }]}
-            accessibilityLabel="Solana contract address input"
-          />
-          <View style={styles.searchActions}>
-            <Pressable
-              onPress={onPasteAndScan}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Paste from clipboard and scan"
-              accessibilityState={{ disabled: busy }}
-              style={({ pressed }) => [
-                styles.circleBtn,
-                {
-                  backgroundColor: theme.glassWell,
-                  borderColor: theme.glassHairline,
-                  opacity: busy ? 0.5 : pressed ? 0.75 : 1,
-                  transform: [{ scale: pressed && !busy ? 0.94 : 1 }],
-                },
-              ]}
-            >
-              <Ionicons name="clipboard-outline" size={18} color={theme.ink} />
-            </Pressable>
-
-            <Pressable
-              onPress={() => onScan(input)}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Scan contract with Ray"
-              accessibilityState={{ disabled: busy, busy }}
-              style={({ pressed }) => [
-                styles.scanCircleBtn,
-                {
-                  backgroundColor: theme.ink,
-                  opacity: busy ? 0.55 : pressed ? 0.85 : 1,
-                  transform: [{ scale: pressed && !busy ? 0.94 : 1 }],
-                },
-              ]}
-            >
-              {busy ? (
-                <ActivityIndicator size="small" color={theme.primaryOn} />
-              ) : (
-                <Ionicons name="arrow-up" size={20} color={theme.primaryOn} />
-              )}
-            </Pressable>
-          </View>
-        </View>
-      </GlassCard>
-
-      {/* 3 Floating Quick-Scan Capsules */}
+      {/* Top Quick Utility Strip: Drip SOL, Add Widget, Contracts */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipsRow}
+        contentContainerStyle={styles.topUtilityRow}
       >
-        {QUICK_CHIPS.map((chip) => {
-          const tintColor =
-            chip.tone === 'danger'
-              ? theme.danger
-              : chip.tone === 'safe'
-                ? theme.safe
-                : theme.accentAzure;
-          return (
-            <Pressable
-              key={chip.id}
-              onPress={() => onScan(chip.address)}
-              accessibilityRole="button"
-              accessibilityLabel={`Quick scan ${chip.label}`}
-              style={({ pressed }) => [
-                styles.quickChip,
-                {
-                  backgroundColor: theme.glassBgStrong,
-                  borderColor: theme.glassBorder,
-                  opacity: pressed ? 0.82 : 1,
-                  transform: [{ scale: pressed ? 0.96 : 1 }],
-                },
-              ]}
-            >
-              <Ionicons name={chip.icon} size={16} color={tintColor} />
-              <Text style={[styles.quickChipText, { color: theme.ink }]}>{chip.label}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {/* Unified Live Universe Glass Lens */}
-      <GlassCard radius={30} padding={18}>
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleWrap}>
-            <Text style={[styles.sectionTitle, { color: theme.ink }]}>Live Universe</Text>
-            <Text style={[styles.sectionHint, { color: tones.mutedText }]}>
-              30s CoinGecko sync · Tap to X-ray
+        <Pressable
+          onPress={onClaimFaucet}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Drip 0.20 Devnet SOL"
+          style={({ pressed }) => [
+            styles.utilityPill,
+            {
+              backgroundColor: theme.glassBgStrong,
+              borderColor: theme.glassBorder,
+              opacity: busy ? 0.55 : pressed ? 0.8 : 1,
+              transform: [{ scale: pressed && !busy ? 0.96 : 1 }],
+            },
+          ]}
+        >
+          <Ionicons name="water" size={16} color={theme.safe} />
+          <View>
+            <Text style={[styles.utilityTitle, { color: theme.ink }]}>Drip 0.2 SOL</Text>
+            <Text style={[styles.utilitySub, tabularStyle, { color: tones.safeText }]}>
+              Pool {dripReserve}
             </Text>
           </View>
+        </Pressable>
+
+        <Pressable
+          onPress={onOpenCamera}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Open camera scanner for QR and contract text"
+          style={({ pressed }) => [
+            styles.utilityPill,
+            {
+              backgroundColor: theme.glassBgStrong,
+              borderColor: theme.glassBorder,
+              opacity: busy ? 0.55 : pressed ? 0.8 : 1,
+              transform: [{ scale: pressed && !busy ? 0.96 : 1 }],
+            },
+          ]}
+        >
+          <Ionicons name="camera" size={16} color={theme.accentAzure} />
+          <View>
+            <Text style={[styles.utilityTitle, { color: theme.ink }]}>Camera Scan</Text>
+            <Text style={[styles.utilitySub, { color: tones.azureText }]}>QR + Text</Text>
+          </View>
+        </Pressable>
+
+        {onAddWidget ? (
           <Pressable
-            onPress={onOpenMirrors}
+            onPress={onAddWidget}
             accessibilityRole="button"
-            accessibilityLabel="Open Mirror Conduit"
+            accessibilityLabel="Add Ray home-screen widget"
             style={({ pressed }) => [
-              styles.conduitPill,
+              styles.utilityPill,
               {
-                backgroundColor: theme.glassWell,
-                borderColor: theme.glassHairline,
-                opacity: pressed ? 0.75 : 1,
+                backgroundColor: theme.glassBgStrong,
+                borderColor: theme.glassBorder,
+                opacity: pressed ? 0.8 : 1,
                 transform: [{ scale: pressed ? 0.96 : 1 }],
               },
             ]}
           >
-            <Ionicons name="git-compare-outline" size={15} color={theme.ink} />
-            <Text style={[styles.conduitPillText, { color: theme.ink }]}>Mirrors</Text>
+            <Ionicons name="albums" size={16} color={theme.accentAzure} />
+            <View>
+              <Text style={[styles.utilityTitle, { color: theme.ink }]}>Add Widget</Text>
+              <Text style={[styles.utilitySub, { color: tones.azureText }]}>Home Screen</Text>
+            </View>
           </Pressable>
-        </View>
+        ) : null}
 
-        <View style={styles.universeList}>
-          {tokens.map((t, index) => {
-            const sym = (t.symbol || t.core_id || t.address.slice(0, 5)).toUpperCase();
-            const pct = fmtPct(t.price_change_24h_pct);
-            const isUp = (t.price_change_24h_pct ?? 0) >= 0;
-            return (
-              <Pressable
-                key={t.address}
-                onPress={() => onScan(t.address)}
-                accessibilityRole="button"
-                accessibilityLabel={`Inspect ${sym}`}
-                style={({ pressed }) => [
-                  styles.universeRow,
-                  index > 0 && { borderTopWidth: 1, borderTopColor: theme.glassHairline },
-                  pressed && { opacity: 0.72 },
-                ]}
-              >
-                <View style={styles.rowLeft}>
-                  <View
-                    style={[
-                      styles.tokenOrb,
-                      { backgroundColor: theme.glassWell, borderColor: theme.glassHairline },
-                    ]}
-                  >
-                    <Text style={[styles.tokenOrbText, { color: theme.ink }]}>
-                      {sym.slice(0, 2)}
-                    </Text>
-                  </View>
-                  <View style={styles.rowTextWrap}>
-                    <View style={styles.rowTitleLine}>
-                      <Text style={[styles.rowSymbol, { color: theme.ink }]}>{sym}</Text>
-                      {t.mirror_symbol ? (
-                        <Text style={[styles.mirrorTag, { color: tones.azureText }]}>
-                          {t.mirror_symbol}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Text numberOfLines={1} style={[styles.rowName, { color: tones.mutedText }]}>
-                      {t.name || 'Solana Asset'}
-                    </Text>
-                  </View>
-                </View>
-
-                {isUniverseLoading ? (
-                  <View style={styles.shimmerRight} accessibilityLabel={`Loading ${sym} live price`}>
-                    <Animated.View
-                      style={[
-                        styles.shimmerBarPrice,
-                        {
-                          backgroundColor: tones.shimmerFill,
-                          borderColor: tones.shimmerBorder,
-                          opacity: reduceMotion ? 0.68 : shimmerOpacity,
-                        },
-                      ]}
-                    />
-                    <Animated.View
-                      style={[
-                        styles.shimmerBarBadge,
-                        {
-                          backgroundColor: tones.shimmerFill,
-                          borderColor: tones.shimmerBorder,
-                          opacity: reduceMotion ? 0.54 : shimmerOpacity,
-                        },
-                      ]}
-                    />
-                  </View>
-                ) : (
-                  <View style={styles.rowRight}>
-                    <Text style={[styles.rowPrice, tabularStyle, { color: theme.ink }]}>
-                      {fmtUsd(t.price_usd)}
-                    </Text>
-                    {pct ? (
-                      <View
-                        style={[
-                          styles.pctBadge,
-                          {
-                            backgroundColor: isUp ? theme.safeSoft : theme.dangerSoft,
-                            borderColor: theme.glassHairline,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.pctBadgeText,
-                            tabularStyle,
-                            { color: isUp ? tones.safeText : tones.dangerText },
-                          ]}
-                        >
-                          {pct}
-                        </Text>
-                      </View>
-                    ) : (
-                      <Text style={[styles.rowSyncing, { color: tones.mutedText }]}>Live</Text>
-                    )}
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
-      </GlassCard>
-
-      {/* Compact Gasless Devnet Faucet Glass Strip */}
-      <GlassCard radius={26} padding={16}>
-        <View style={styles.faucetRow}>
-          <View style={styles.faucetLeft}>
-            <View style={[styles.faucetIconWrap, { backgroundColor: theme.safeSoft }]}>
-              <Ionicons name="water-outline" size={18} color={theme.safe} />
-            </View>
-            <View style={styles.faucetCopy}>
-              <Text style={[styles.faucetTitle, { color: theme.ink }]}>
-                0.20 SOL Gasless Faucet
-              </Text>
-              <Text style={[styles.faucetSub, tabularStyle, { color: tones.mutedText }]}>
-                Treasury reserve: {reserveLabel}
-              </Text>
-            </View>
+        <Pressable
+          onPress={onOpenContracts}
+          accessibilityRole="button"
+          accessibilityLabel="Open Devnet smart contracts"
+          style={({ pressed }) => [
+            styles.utilityPill,
+            {
+              backgroundColor: theme.glassBgStrong,
+              borderColor: theme.glassBorder,
+              opacity: pressed ? 0.8 : 1,
+              transform: [{ scale: pressed ? 0.96 : 1 }],
+            },
+          ]}
+        >
+          <Ionicons name="git-compare" size={16} color={theme.ink} />
+          <View>
+            <Text style={[styles.utilityTitle, { color: theme.ink }]}>Contracts</Text>
+            <Text style={[styles.utilitySub, { color: tones.mutedText }]}>Devnet SPL</Text>
           </View>
+        </Pressable>
+      </ScrollView>
 
-          <Pressable
-            onPress={onClaimFaucet}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Claim 0.20 Devnet SOL"
-            accessibilityState={{ disabled: busy, busy }}
-            style={({ pressed }) => [
-              styles.dripPill,
+      {lastClaimSig ? (
+        <GlassCard radius={24} padding={14}>
+          <View style={styles.receiptHeader}>
+            <Ionicons name="checkmark-circle" size={17} color={theme.safe} />
+            <Text style={[styles.receiptTitle, { color: tones.safeText }]}>
+              0.20 Devnet SOL Confirmed On-Chain
+            </Text>
+          </View>
+          <Text
+            selectable
+            numberOfLines={2}
+            style={[
+              styles.receiptUrl,
               {
-                backgroundColor: theme.ink,
-                opacity: busy ? 0.55 : pressed ? 0.85 : 1,
-                transform: [{ scale: pressed && !busy ? 0.96 : 1 }],
+                color: theme.inkSecondary,
+                backgroundColor: theme.glassWell,
+                borderColor: theme.glassHairline,
               },
             ]}
           >
-            <Text style={[styles.dripPillText, { color: theme.primaryOn }]}>Drip 0.2</Text>
-          </Pressable>
-        </View>
-
-        {lastClaimSig ? (
-          <Pressable
-            onPress={() => onOpenExplorer(lastClaimSig)}
-            accessibilityRole="link"
-            accessibilityLabel="View faucet transaction on Solana Explorer"
-            style={({ pressed }) => [
-              styles.explorerRow,
-              { borderTopColor: theme.glassHairline, opacity: pressed ? 0.72 : 1 },
-            ]}
-          >
-            <Ionicons name="open-outline" size={15} color={tones.azureText} />
-            <Text style={[styles.explorerText, { color: tones.azureText }]}>
-              View faucet transaction on Solana Explorer
-            </Text>
-          </Pressable>
-        ) : null}
-      </GlassCard>
-
-      {/* Pin Ray Widget to Android Home Screen */}
-      {onAddWidget ? (
-        <GlassCard radius={26} padding={16}>
-          <View style={styles.faucetRow}>
-            <View style={styles.faucetLeft}>
-              <View style={[styles.faucetIconWrap, { backgroundColor: theme.glassWell }]}>
-                <Ionicons name="albums-outline" size={18} color={tones.azureText} />
-              </View>
-              <View style={styles.faucetCopy}>
-                <Text style={[styles.faucetTitle, { color: theme.ink }]}>
-                  Home-Screen Glass Widget
-                </Text>
-                <Text style={[styles.faucetSub, { color: theme.inkMuted }]}>
-                  Pin live You vs. Ray ROI and 30s CoinGecko prices to your wallpaper.
-                </Text>
-              </View>
-            </View>
-
+            {`https://explorer.solana.com/tx/${lastClaimSig}?cluster=devnet`}
+          </Text>
+          <View style={styles.receiptActions}>
             <Pressable
-              onPress={onAddWidget}
-              accessibilityRole="button"
-              accessibilityLabel="Pin Ray widget to home screen"
+              onPress={() => onOpenExplorer(lastClaimSig)}
+              accessibilityRole="link"
+              accessibilityLabel="Open faucet transaction on Solana Explorer"
               style={({ pressed }) => [
-                styles.dripPill,
+                styles.receiptBtn,
                 {
-                  backgroundColor: theme.glassWell,
+                  backgroundColor: theme.safeSoft,
                   borderColor: theme.glassBorder,
-                  borderWidth: 1,
                   opacity: pressed ? 0.78 : 1,
-                  transform: [{ scale: pressed ? 0.96 : 1 }],
                 },
               ]}
             >
-              <Text style={[styles.dripPillText, { color: theme.ink }]}>Pin Widget</Text>
+              <Ionicons name="open-outline" size={14} color={tones.safeText} />
+              <Text style={[styles.receiptBtnText, { color: tones.safeText }]}>Open Explorer</Text>
+            </Pressable>
+            <Pressable
+              onPress={() =>
+                onCopyUrl(
+                  `https://explorer.solana.com/tx/${lastClaimSig}?cluster=devnet`,
+                  'Transaction URL',
+                )
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Copy faucet transaction URL"
+              style={({ pressed }) => [
+                styles.receiptBtn,
+                {
+                  backgroundColor: theme.glassWell,
+                  borderColor: theme.glassHairline,
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="copy-outline" size={14} color={theme.ink} />
+              <Text style={[styles.receiptBtnText, { color: theme.ink }]}>Copy URL</Text>
             </Pressable>
           </View>
         </GlassCard>
       ) : null}
+
+      {/* Hero Heading */}
+      <View style={styles.heroBlock}>
+        <Text style={[styles.heroTitle, { color: theme.ink }]}>Paste a coin. Know the truth.</Text>
+        <Text style={[styles.heroSub, { color: tones.mutedText }]}>
+          Drop any Solana contract, coin name, or post link.
+        </Text>
+      </View>
+
+      {/* Paste-to-Ray Glass Search Box */}
+      <GlassCard strong radius={30} padding={16}>
+        <TextInput
+          value={input}
+          onChangeText={onChangeInput}
+          placeholder="Contract address, token name (Jupiter), or link…"
+          placeholderTextColor={tones.mutedText}
+          autoCapitalize="none"
+          autoCorrect={false}
+          multiline
+          style={[styles.searchInput, { color: theme.ink, backgroundColor: theme.glassWell, borderColor: theme.glassHairline }]}
+          accessibilityLabel="Solana token or post link input"
+        />
+
+        <View style={styles.searchFooter}>
+          <Pressable
+            onPress={onPasteAndScan}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Paste clipboard to Ray"
+            style={({ pressed }) => [
+              styles.pasteToRayBtn,
+              {
+                backgroundColor: theme.glassWell,
+                borderColor: theme.glassBorder,
+                opacity: busy ? 0.55 : pressed ? 0.78 : 1,
+                transform: [{ scale: pressed && !busy ? 0.97 : 1 }],
+              },
+            ]}
+          >
+            <Ionicons name="clipboard-outline" size={16} color={theme.ink} />
+            <Text style={[styles.pasteToRayText, { color: theme.ink }]}>Paste to Ray</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenCamera}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Scan QR code or contract text with camera"
+            style={({ pressed }) => [
+              styles.cameraCircleBtn,
+              {
+                backgroundColor: theme.glassWell,
+                borderColor: theme.glassBorder,
+                opacity: busy ? 0.55 : pressed ? 0.78 : 1,
+                transform: [{ scale: pressed && !busy ? 0.94 : 1 }],
+              },
+            ]}
+          >
+            <Ionicons name="camera-outline" size={19} color={theme.ink} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => onScan(input)}
+            disabled={busy || !input.trim()}
+            accessibilityRole="button"
+            accessibilityLabel="Scan contract with Ray"
+            style={({ pressed }) => [
+              styles.scanBtn,
+              {
+                backgroundColor: theme.ink,
+                opacity: busy || !input.trim() ? 0.45 : pressed ? 0.85 : 1,
+                transform: [{ scale: pressed && !busy ? 0.96 : 1 }],
+              },
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={theme.primaryOn} />
+            ) : (
+              <>
+                <Text style={[styles.scanBtnText, { color: theme.primaryOn }]}>Scan</Text>
+                <Ionicons name="arrow-forward" size={16} color={theme.primaryOn} />
+              </>
+            )}
+          </Pressable>
+        </View>
+      </GlassCard>
+
+      {/* Instant 1-Tap Quick Checks */}
+      <View style={styles.quickSection}>
+        <Text style={[styles.quickHeading, { color: tones.mutedText }]}>INSTANT CHECKS</Text>
+        <View style={styles.quickRow}>
+          {QUICK_CHIPS.map((chip) => {
+            const tintColor =
+              chip.tone === 'danger'
+                ? theme.danger
+                : chip.tone === 'safe'
+                  ? theme.safe
+                  : theme.accentAzure;
+            return (
+              <Pressable
+                key={chip.id}
+                onPress={() => onScan(chip.address)}
+                accessibilityRole="button"
+                accessibilityLabel={`Quick scan ${chip.label}`}
+                style={({ pressed }) => [
+                  styles.quickChip,
+                  {
+                    backgroundColor: theme.glassBgStrong,
+                    borderColor: theme.glassBorder,
+                    opacity: pressed ? 0.8 : 1,
+                    transform: [{ scale: pressed ? 0.96 : 1 }],
+                  },
+                ]}
+              >
+                <Ionicons name={chip.icon} size={16} color={tintColor} />
+                <Text style={[styles.quickChipText, { color: theme.ink }]}>{chip.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Scrollable Tokenized Stocks Shelf */}
+      {stocks.length > 0 ? (
+        <View style={styles.quickSection}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.quickHeading, { color: tones.mutedText }]}>
+              TRADE STOCKS ON SOLANA
+            </Text>
+            <Text style={[styles.sectionCount, tabularStyle, { color: tones.azureText }]}>
+              {stocks.length} live
+            </Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.stocksRow}
+          >
+            {stocks.map((s) => {
+              const chg = s.price_change_24h_pct;
+              const isPos = chg != null && chg >= 0;
+              return (
+                <Pressable
+                  key={s.address}
+                  onPress={() => onScan(s.address)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Inspect and trade ${s.symbol} (${s.name})`}
+                  style={({ pressed }) => [
+                    styles.stockCard,
+                    {
+                      backgroundColor: theme.glassBgStrong,
+                      borderColor: theme.glassBorder,
+                      opacity: pressed ? 0.8 : 1,
+                      transform: [{ scale: pressed ? 0.97 : 1 }],
+                    },
+                  ]}
+                >
+                  <View style={styles.stockTopRow}>
+                    <Text style={[styles.stockSymbol, { color: theme.ink }]}>{s.symbol}</Text>
+                    <View
+                      style={[
+                        styles.stockBadge,
+                        {
+                          backgroundColor:
+                            chg == null
+                              ? theme.glassWell
+                              : isPos
+                                ? theme.safeSoft
+                                : theme.dangerSoft,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.stockBadgeText,
+                          tabularStyle,
+                          {
+                            color:
+                              chg == null
+                                ? tones.azureText
+                                : isPos
+                                  ? tones.safeText
+                                  : tones.dangerText,
+                          },
+                        ]}
+                      >
+                        {chg == null ? 'xStock' : `${chg > 0 ? '+' : ''}${chg.toFixed(1)}%`}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text numberOfLines={1} style={[styles.stockName, { color: tones.mutedText }]}>
+                    {s.name}
+                  </Text>
+                  <View style={styles.stockBottomRow}>
+                    <Text style={[styles.stockPrice, tabularStyle, { color: theme.ink }]}>
+                      {fmtStockUsd(s.price_usd)}
+                    </Text>
+                    <Ionicons name="arrow-forward-circle-outline" size={16} color={tones.azureText} />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      {/* Paste-to-Ray Over X, Telegram & Browsers */}
+      <GlassCard radius={26} padding={16}>
+        <View style={styles.guideRow}>
+          <View style={[styles.guideIconWrap, { backgroundColor: theme.glassWell }]}>
+            <Ionicons name="flash-outline" size={18} color={tones.azureText} />
+          </View>
+          <View style={styles.guideCopy}>
+            <Text style={[styles.guideTitle, { color: theme.ink }]}>
+              Paste to Ray on X &amp; Every App
+            </Text>
+            <Text style={[styles.guideBody, { color: tones.mutedText }]}>
+              Copy any contract or post link on X, then tap the Floating Ray Bubble or the Status Bar shortcut — or hit Share Post → Paste to Ray.
+            </Text>
+            {onToggleFloatingBubble ? (
+              <Pressable
+                onPress={() => onToggleFloatingBubble(!floatingBubble)}
+                accessibilityRole="button"
+                accessibilityLabel={floatingBubble ? 'Disable floating Ray bubble' : 'Enable floating Ray bubble'}
+                style={({ pressed }) => [
+                  styles.guideActionPill,
+                  {
+                    backgroundColor: floatingBubble ? theme.safeSoft : theme.glassWell,
+                    borderColor: floatingBubble ? theme.safe : theme.glassBorder,
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={floatingBubble ? 'radio-button-on' : 'layers-outline'}
+                  size={14}
+                  color={floatingBubble ? tones.safeText : tones.azureText}
+                />
+                <Text
+                  style={[
+                    styles.guideActionText,
+                    { color: floatingBubble ? tones.safeText : tones.azureText },
+                  ]}
+                >
+                  {floatingBubble ? 'Floating Bubble Active Over Apps' : 'Enable Floating Bubble Over X'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </GlassCard>
     </ScrollView>
   );
 }
@@ -623,7 +665,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 18,
     paddingTop: Platform.OS === 'android' ? 12 : 6,
-    paddingBottom: 24,
+    paddingBottom: 26,
     gap: 16,
   },
   topBar: {
@@ -680,263 +722,262 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  topUtilityRow: {
+    gap: 10,
+    paddingVertical: 2,
+  },
+  utilityPill: {
+    minHeight: 52,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  utilityTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  utilitySub: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  receiptHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginBottom: 8,
+  },
+  receiptTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  receiptUrl: {
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    fontSize: 11.5,
+    fontFamily: MONO,
+    lineHeight: 16,
+  },
+  receiptActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 9,
+  },
+  receiptBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  receiptBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  cameraCircleBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heroBlock: {
     paddingHorizontal: 2,
     gap: 4,
+    marginTop: 2,
   },
   heroTitle: {
-    fontSize: 32,
+    fontSize: 31,
     fontWeight: '800',
-    letterSpacing: -1.1,
-    lineHeight: 36,
+    letterSpacing: -1.0,
+    lineHeight: 35,
   },
   heroSub: {
     fontSize: 14.5,
     lineHeight: 20,
   },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
-  },
   searchInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 46,
-    maxHeight: 88,
+    minHeight: 68,
+    maxHeight: 110,
+    borderRadius: 20,
+    borderWidth: 1,
     fontSize: 15,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    textAlignVertical: 'top',
   },
-  searchActions: {
+  searchFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    flexShrink: 0,
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 12,
   },
-  circleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanCircleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipsRow: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  quickChip: {
-    minHeight: 44,
-    minWidth: 44,
+  pasteToRayBtn: {
+    flex: 1,
+    minHeight: 46,
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  pasteToRayText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  scanBtn: {
+    minHeight: 46,
+    minWidth: 106,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  scanBtnText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  quickSection: {
+    gap: 8,
+  },
+  quickHeading: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    paddingHorizontal: 4,
+  },
+  quickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  quickChip: {
+    minHeight: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 15,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
   quickChipText: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: -0.1,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    marginBottom: 10,
-  },
-  sectionTitleWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-  },
-  sectionHint: {
-    fontSize: 12.5,
-    marginTop: 1,
-  },
-  conduitPill: {
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    flexShrink: 0,
-  },
-  conduitPillText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  universeList: {
-    gap: 0,
-  },
-  universeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    paddingVertical: 12,
-    minHeight: 58,
-  },
-  rowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    flex: 1,
-    minWidth: 0,
-  },
-  tokenOrb: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  tokenOrbText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  rowTextWrap: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  rowTitleLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  rowSymbol: {
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  mirrorTag: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  rowName: {
-    fontSize: 12.5,
-  },
-  rowRight: {
-    alignItems: 'flex-end',
-    gap: 4,
-    flexShrink: 0,
-  },
-  shimmerRight: {
-    alignItems: 'flex-end',
-    gap: 6,
-    flexShrink: 0,
-  },
-  shimmerBarPrice: {
-    width: 68,
-    height: 15,
-    borderRadius: 7.5,
-    borderWidth: 1,
-  },
-  shimmerBarBadge: {
-    width: 52,
-    height: 20,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  rowPrice: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  pctBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  pctBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  rowSyncing: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  faucetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  faucetLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    flex: 1,
-    minWidth: 0,
-  },
-  faucetIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  faucetCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  faucetTitle: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  faucetSub: {
-    fontSize: 12.5,
-  },
-  dripPill: {
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  dripPillText: {
     fontSize: 13.5,
     fontWeight: '700',
   },
-  explorerRow: {
-    marginTop: 10,
-    paddingTop: 10,
-    paddingBottom: 4,
-    minHeight: 44,
-    borderTopWidth: 1,
+  sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    justifyContent: 'space-between',
+    paddingRight: 4,
   },
-  explorerText: {
-    fontSize: 13,
-    fontWeight: '600',
-    flexShrink: 1,
+  sectionCount: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  stocksRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+  },
+  stockCard: {
+    width: 146,
+    minHeight: 96,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  stockTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  stockSymbol: {
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  stockBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  stockBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  stockName: {
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  stockBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  stockPrice: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  guideRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  guideIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  guideCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  guideTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  guideBody: {
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  guideActionPill: {
+    alignSelf: 'flex-start',
+    marginTop: 8,
+    minHeight: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  guideActionText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

@@ -17,30 +17,137 @@ import bs58 from "npm:bs58@6.0.0";
 const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 const SYSVAR_RENT_PUBKEY = new PublicKey("SysvarRent111111111111111111111111111111111");
+const METAPLEX_METADATA_PROGRAM_ID = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 
 const SOL = "So11111111111111111111111111111111111111112";
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const RUGME = "Bo9jh3wsmcC2AjakLWzNmKJ3SgtZmXEcSaW7L2FAvUsU";
+const NVDAX_MINT = Deno.env.get("NVDAX_MINT")?.trim() || "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
+const TSLAX_MINT = Deno.env.get("TSLAX_MINT")?.trim() || "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB";
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 
-const SAFE: Record<string, string> = {
+const TOKENIZED_STOCKS: Record<string, { address: string; name: string }> = {
+  NVDAx: { address: NVDAX_MINT, name: "NVIDIA xStock" },
+  TSLAx: { address: TSLAX_MINT, name: "Tesla xStock" },
+  SPYx: { address: "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W", name: "SP500 xStock" },
+  QQQx: { address: "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ", name: "Nasdaq xStock" },
+  GOOGLx: { address: "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN", name: "Alphabet xStock" },
+  METAx: { address: "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu", name: "Meta xStock" },
+  AMZNx: { address: "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg", name: "Amazon xStock" },
+  MSFTx: { address: "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX", name: "Microsoft xStock" },
+  COINx: { address: "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu", name: "Coinbase xStock" },
+  HOODx: { address: "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg", name: "Robinhood xStock" },
+  MSTRx: { address: "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ", name: "Strategy xStock" },
+  CRCLx: { address: "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1", name: "Circle xStock" },
+  GLDx: { address: "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re", name: "Gold xStock" },
+};
+
+const STOCK_ADDRESS_SET = new Set<string>(Object.values(TOKENIZED_STOCKS).map((s) => s.address));
+const STABLECOIN_MINTS = new Set<string>([
+  USDC_MINT,
+  USDT_MINT,
+  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", // PYUSD
+  "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB", // USD1
+  "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA", // USDS
+]);
+
+const SAFE_CANDIDATES: Record<string, string> = {
+  BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  PYTH: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+  W: "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ",
   JUP,
+  RAY: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+  JTO: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+  RENDER: "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof",
+  ORCA: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZEk",
+  DRIFT: "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
   SOL,
-  NVDAX: Deno.env.get("NVDAX_MINT")?.trim() || "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
-  TSLAX: Deno.env.get("TSLAX_MINT")?.trim() || "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+  ...Object.fromEntries(Object.entries(TOKENIZED_STOCKS).map(([sym, info]) => [sym.toUpperCase(), info.address])),
+};
+
+const REGULATED_RWA_MINTS = new Set<string>([
+  ...STOCK_ADDRESS_SET,
+  USDC_MINT,
+  USDT_MINT,
+]);
+
+const KNOWN_ALIASES: Record<string, string> = {
+  sol: SOL,
+  solana: SOL,
+  wsol: SOL,
+  jup: JUP,
+  jupiter: JUP,
+  nvdax: NVDAX_MINT,
+  nvidia: NVDAX_MINT,
+  nvda: NVDAX_MINT,
+  tslax: TSLAX_MINT,
+  tesla: TSLAX_MINT,
+  tsla: TSLAX_MINT,
+  spyx: TOKENIZED_STOCKS.SPYx.address,
+  spy: TOKENIZED_STOCKS.SPYx.address,
+  sp500: TOKENIZED_STOCKS.SPYx.address,
+  qqqx: TOKENIZED_STOCKS.QQQx.address,
+  qqq: TOKENIZED_STOCKS.QQQx.address,
+  nasdaq: TOKENIZED_STOCKS.QQQx.address,
+  googlx: TOKENIZED_STOCKS.GOOGLx.address,
+  googl: TOKENIZED_STOCKS.GOOGLx.address,
+  alphabet: TOKENIZED_STOCKS.GOOGLx.address,
+  google: TOKENIZED_STOCKS.GOOGLx.address,
+  metax: TOKENIZED_STOCKS.METAx.address,
+  meta: TOKENIZED_STOCKS.METAx.address,
+  amznx: TOKENIZED_STOCKS.AMZNx.address,
+  amzn: TOKENIZED_STOCKS.AMZNx.address,
+  amazon: TOKENIZED_STOCKS.AMZNx.address,
+  msftx: TOKENIZED_STOCKS.MSFTx.address,
+  msft: TOKENIZED_STOCKS.MSFTx.address,
+  microsoft: TOKENIZED_STOCKS.MSFTx.address,
+  coinx: TOKENIZED_STOCKS.COINx.address,
+  coin: TOKENIZED_STOCKS.COINx.address,
+  coinbase: TOKENIZED_STOCKS.COINx.address,
+  hoodx: TOKENIZED_STOCKS.HOODx.address,
+  hood: TOKENIZED_STOCKS.HOODx.address,
+  robinhood: TOKENIZED_STOCKS.HOODx.address,
+  mstrx: TOKENIZED_STOCKS.MSTRx.address,
+  mstr: TOKENIZED_STOCKS.MSTRx.address,
+  strategy: TOKENIZED_STOCKS.MSTRx.address,
+  microstrategy: TOKENIZED_STOCKS.MSTRx.address,
+  crclx: TOKENIZED_STOCKS.CRCLx.address,
+  crcl: TOKENIZED_STOCKS.CRCLx.address,
+  circle: TOKENIZED_STOCKS.CRCLx.address,
+  gldx: TOKENIZED_STOCKS.GLDx.address,
+  gld: TOKENIZED_STOCKS.GLDx.address,
+  gold: TOKENIZED_STOCKS.GLDx.address,
+  orca: SAFE_CANDIDATES.ORCA,
+  drift: SAFE_CANDIDATES.DRIFT,
+  bonk: SAFE_CANDIDATES.BONK,
+  pyth: SAFE_CANDIDATES.PYTH,
+  w: SAFE_CANDIDATES.W,
+  wormhole: SAFE_CANDIDATES.W,
+  ray: SAFE_CANDIDATES.RAY,
+  raydium: SAFE_CANDIDATES.RAY,
+  jto: SAFE_CANDIDATES.JTO,
+  jito: SAFE_CANDIDATES.JTO,
+  render: SAFE_CANDIDATES.RENDER,
+  rndr: SAFE_CANDIDATES.RENDER,
+  usdc: USDC_MINT,
+  usdt: USDT_MINT,
+  libra: RUGME,
+  rugme: RUGME,
 };
 
 const CORE_UNIVERSE: Record<string, string> = {
   SOL,
   JUP,
   RUGME,
-  NVDAX: SAFE.NVDAX,
-  TSLAX: SAFE.TSLAX,
+  NVDAX: NVDAX_MINT,
+  TSLAX: TSLAX_MINT,
 };
 
 const LABEL = "Devnet Mirror Mode · Live CoinGecko Pricing";
 const ATTRIBUTION = "Market data powered by CoinGecko and GeckoTerminal";
 const MINT_LEN = 82;
-const ADDRESS_RE = /[1-9A-HJ-NP-Za-km-z]{32,44}/;
+const ADDRESS_RE = /[1-9A-HJ-NP-Za-km-z]{32,44}/g;
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -78,6 +185,9 @@ interface PendingRow {
   cost_usd: number;
   decision: string;
   created_at: number;
+  rec_address?: string | null;
+  rec_symbol?: string | null;
+  rec_price_usd?: number | null;
 }
 
 interface TradeRow {
@@ -89,6 +199,32 @@ interface TradeRow {
   cost_usd: number;
   decision: string;
   created_at: number;
+  rec_address?: string | null;
+  rec_symbol?: string | null;
+  rec_price_usd?: number | null;
+}
+
+interface TokenSocials {
+  websites: string[];
+  twitter: string | null;
+  telegram: string | null;
+  discord: string | null;
+  count: number;
+}
+
+interface LaunchpadDetails {
+  graduation_percentage: number | null;
+  completed: boolean;
+  completed_at: string | null;
+}
+
+interface RiskFactor {
+  key: string;
+  label: string;
+  value: string;
+  impact: number;
+  status: "pass" | "warn" | "fail" | "info";
+  reason: string;
 }
 
 interface TokenData {
@@ -98,10 +234,34 @@ interface TokenData {
   price_usd: number | null;
   price_change_24h_pct: number | null;
   liquidity_usd: number | null;
+  fdv_usd?: number | null;
+  market_cap_usd?: number | null;
   gt_score: number | null;
+  gt_verified?: boolean | null;
+  gt_score_details?: Record<string, number> | null;
   top_10_holder_pct: number | null;
+  holders_count?: number | null;
+  holders_indexing?: boolean;
   mint_authority_active: boolean | null;
   freeze_authority_active: boolean | null;
+  is_honeypot?: boolean | null;
+  developer_holding_percentage?: number | null;
+  socials?: TokenSocials | null;
+  launchpad_details?: LaunchpadDetails | null;
+  pool_created_at?: string | null;
+  pool_age_hours?: number | null;
+  locked_liquidity_percentage?: number | null;
+  buys_1h?: number | null;
+  sells_1h?: number | null;
+  buys_24h?: number | null;
+  sells_24h?: number | null;
+  buyers_24h?: number | null;
+  sellers_24h?: number | null;
+  buy_volume_1h_usd?: number | null;
+  sell_volume_1h_usd?: number | null;
+  buy_volume_24h_usd?: number | null;
+  sell_volume_24h_usd?: number | null;
+  net_buy_volume_24h_usd?: number | null;
   pools: Array<{
     address: string | null;
     name: string | null;
@@ -114,7 +274,11 @@ interface TokenData {
 
 interface RiskEvaluation {
   verdict: "SAFE" | "CAUTION" | "HIGH_RISK";
+  safety_score: number;
   flags: string[];
+  asset_class: "regulated_rwa" | "bluechip" | "standard";
+  risk_breakdown: RiskFactor[];
+  grading_summary: string;
 }
 
 interface CounterPick {
@@ -124,6 +288,7 @@ interface CounterPick {
   price_usd: number;
   price_change_24h_pct: number | null;
   liquidity_usd: number | null;
+  market_cap_usd?: number | null;
   gt_score: number | null;
   data_source: string;
   note: string;
@@ -266,6 +431,72 @@ function mintToInstruction(
   });
 }
 
+function truncateUtf8(str: string, maxBytes: number): Uint8Array {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(str);
+  if (bytes.length <= maxBytes) return bytes;
+  const sliced = bytes.slice(0, maxBytes);
+  // Decode cleanly ignoring trailing partial UTF-8 sequence if any
+  const clean = new TextDecoder("utf-8", { fatal: false }).decode(sliced).replace(/\uFFFD+$/g, "");
+  return encoder.encode(clean);
+}
+
+function borshString(str: string, maxBytes: number): Uint8Array {
+  const utf8 = truncateUtf8(str, maxBytes);
+  const out = new Uint8Array(4 + utf8.length);
+  new DataView(out.buffer).setUint32(0, utf8.length, true);
+  out.set(utf8, 4);
+  return out;
+}
+
+function createMetadataV3Instruction(
+  mint: PublicKey,
+  authority: PublicKey,
+  payer: PublicKey,
+  name: string,
+  symbol: string,
+): TransactionInstruction {
+  const [metadataPda] = PublicKey.findProgramAddressSync(
+    [Buffer.from("metadata"), METAPLEX_METADATA_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+    METAPLEX_METADATA_PROGRAM_ID,
+  );
+  const nameBytes = borshString(name || symbol || "Ray Mirror", 32);
+  const symBytes = borshString(symbol || "dRAY", 10);
+  const uriBytes = borshString("", 200);
+  const tail = new Uint8Array(7);
+  // seller_fee_basis_points (u16 = 0) -> bytes 0..1 = 0
+  // creators (Option::None = 0) -> byte 2 = 0
+  // collection (Option::None = 0) -> byte 3 = 0
+  // uses (Option::None = 0) -> byte 4 = 0
+  tail[5] = 1; // is_mutable = true
+  tail[6] = 0; // collection_details (Option::None = 0)
+
+  const totalLen = 1 + nameBytes.length + symBytes.length + uriBytes.length + tail.length;
+  const data = new Uint8Array(totalLen);
+  let offset = 0;
+  data[offset++] = 33; // CreateMetadataAccountV3 discriminator
+  data.set(nameBytes, offset);
+  offset += nameBytes.length;
+  data.set(symBytes, offset);
+  offset += symBytes.length;
+  data.set(uriBytes, offset);
+  offset += uriBytes.length;
+  data.set(tail, offset);
+
+  return new TransactionInstruction({
+    programId: METAPLEX_METADATA_PROGRAM_ID,
+    keys: [
+      { pubkey: metadataPda, isSigner: false, isWritable: true },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: authority, isSigner: true, isWritable: false },
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: authority, isSigner: true, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from(data) as unknown as never,
+  });
+}
+
 // =============================================================================
 // Supabase Postgres Helper
 // =============================================================================
@@ -289,9 +520,47 @@ function getSupabase(): SupabaseClient {
 // Market Data, Rate Limiter, 30s Cache & Deterministic Guardrails
 // =============================================================================
 
+function isValidSolanaPubkey(candidate: string): boolean {
+  try {
+    const pk = new PublicKey(candidate);
+    return pk.toBytes().length === 32;
+  } catch {
+    return false;
+  }
+}
+
 function extractAddress(text: string): string | null {
-  const match = ADDRESS_RE.exec(text.trim());
-  return match ? match[0] : null;
+  const trimmed = text.trim();
+  // Prefer explicit URL token paths first
+  const urlPatterns = [
+    /pump\.fun\/(?:coin\/)?([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /dexscreener\.com\/solana\/([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /birdeye\.so\/token\/([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /solscan\.io\/token\/([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /gmgn\.ai\/sol\/token\/([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /jup\.ag\/swap\/[^?\s]*-([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+  ];
+  for (const re of urlPatterns) {
+    const m = re.exec(trimmed);
+    if (m && isValidSolanaPubkey(m[1])) return m[1];
+  }
+  const matches = trimmed.match(ADDRESS_RE) || [];
+  for (const m of matches) {
+    if (isValidSolanaPubkey(m)) return m;
+  }
+  return null;
+}
+
+function extractSearchQuery(text: string): string | null {
+  const dollar = /\$([A-Za-z][A-Za-z0-9]{1,14})\b/.exec(text);
+  if (dollar) return dollar[1].trim();
+  const cleaned = text
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[^A-Za-z0-9\s.-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned || cleaned.length > 48) return null;
+  return cleaned;
 }
 
 function asNumber(value: unknown): number | null {
@@ -312,41 +581,494 @@ function authorityActive(value: unknown): boolean | null {
 
 function evaluateRisk(tokenData: Partial<TokenData>, rules: Record<string, unknown> = {}): RiskEvaluation {
   const flags: string[] = [];
+  const breakdown: RiskFactor[] = [];
+  const address = tokenData.address || "";
+  const symbol = (tokenData.symbol || "").trim();
+  const name = (tokenData.name || "").trim();
+
   const rawScore = tokenData.gt_score ?? null;
   const rawTop = tokenData.top_10_holder_pct ?? null;
   const rawLiquidity = tokenData.liquidity_usd ?? null;
   const rawMint = tokenData.mint_authority_active ?? null;
+  const rawFreeze = tokenData.freeze_authority_active ?? null;
+  const rawHoneypot = tokenData.is_honeypot ?? null;
+  const devPct = tokenData.developer_holding_percentage ?? null;
+  const socials = tokenData.socials ?? null;
+  const launchpad = tokenData.launchpad_details ?? null;
+  const ageHours = tokenData.pool_age_hours ?? null;
+  const lockedLp = tokenData.locked_liquidity_percentage ?? null;
+  const holdersIndexing = Boolean(tokenData.holders_indexing);
 
-  const score = rawScore === null ? 0 : rawScore;
-  const top = rawTop === null ? 100.0 : rawTop;
-  const liquidity = rawLiquidity === null ? 0.0 : rawLiquidity;
-  const mint = rawMint === null ? true : rawMint;
+  const liquidity = rawLiquidity ?? 0;
+  const top = rawTop ?? 100;
+  const mint = rawMint ?? true;
 
-  const minGtScore = asNumber(rules.min_gt_score) ?? 70;
-  const maxTop10Pct = asNumber(rules.max_top10_pct) ?? 50;
-  const minLiquidityUsd = asNumber(rules.min_liquidity_usd) ?? 100000;
+  const isRegulatedRwa =
+    REGULATED_RWA_MINTS.has(address) ||
+    (/x$/i.test(symbol) && /xstock/i.test(name) && liquidity >= 250_000 && (rawScore ?? 0) >= 65);
+  const isDeepBluechip =
+    !isRegulatedRwa && (rawScore ?? 0) >= 75 && liquidity >= 1_000_000 && mint === false;
+  const assetClass: RiskEvaluation["asset_class"] = isRegulatedRwa
+    ? "regulated_rwa"
+    : isDeepBluechip
+      ? "bluechip"
+      : "standard";
+
+  const minLiquidityUsd = asNumber(rules.min_liquidity_usd) ?? 100_000;
+  const maxTop10Pct = asNumber(rules.max_top10_pct) ?? 60;
   const blockMintAuth = rules.block_mint_auth === undefined ? true : Boolean(rules.block_mint_auth);
 
-  if (score < minGtScore) {
-    flags.push(rawScore !== null ? `Low GT Score (${score}/100)` : "GT Score unavailable");
-  }
-  if (top > maxTop10Pct) {
-    flags.push(rawTop !== null ? `Top 10 wallets hold ${top.toFixed(1)}%` : "Top 10 holder share unavailable");
-  }
-  if (liquidity < minLiquidityUsd) {
-    flags.push(
-      rawLiquidity !== null
-        ? `Thin pool liquidity ($${Math.round(liquidity).toLocaleString("en-US")})`
-        : "Pool liquidity unavailable",
-    );
-  }
-  if (blockMintAuth && mint) {
-    flags.push(rawMint !== null ? "Mint authority is still active" : "Mint authority unavailable");
+  // 1. CoinGecko GT Base Score
+  let scoreVal = rawScore !== null ? rawScore : 48;
+  if (rawScore === null) {
+    flags.push("GT Score unavailable");
+    breakdown.push({
+      key: "gt_score",
+      label: "CoinGecko GT Score",
+      value: "Indexing",
+      impact: 0,
+      status: "warn",
+      reason: "CoinGecko GT composite score is not indexed yet (baseline 48/100 used).",
+    });
+  } else {
+    breakdown.push({
+      key: "gt_score",
+      label: "CoinGecko GT Score",
+      value: `${Math.round(rawScore)}/100`,
+      impact: 0,
+      status: rawScore >= 70 ? "pass" : rawScore >= 50 ? "warn" : "fail",
+      reason: "Base score from CoinGecko Onchain pool, transaction, creation, info & holder telemetry.",
+    });
   }
 
+  // 2. Liquidity & LP Lock evaluation
+  if (rawLiquidity === null) {
+    scoreVal -= 20;
+    flags.push("Pool liquidity unavailable");
+    breakdown.push({
+      key: "liquidity",
+      label: "Pool Liquidity",
+      value: "Unavailable",
+      impact: -20,
+      status: "fail",
+      reason: "No verifiable liquidity reserve reported on CoinGecko pools.",
+    });
+  } else if (liquidity < 25_000) {
+    scoreVal -= 28;
+    const liqLabel = `$${Math.round(liquidity).toLocaleString("en-US")}`;
+    flags.push(`Critical thin liquidity (${liqLabel})`);
+    breakdown.push({
+      key: "liquidity",
+      label: "Pool Liquidity",
+      value: liqLabel,
+      impact: -28,
+      status: "fail",
+      reason: "Under $25K pool reserve creates severe slippage and easy rug/drain risk.",
+    });
+  } else if (liquidity < minLiquidityUsd) {
+    scoreVal -= 14;
+    const liqLabel = `$${Math.round(liquidity).toLocaleString("en-US")}`;
+    flags.push(`Thin pool liquidity (${liqLabel})`);
+    breakdown.push({
+      key: "liquidity",
+      label: "Pool Liquidity",
+      value: liqLabel,
+      impact: -14,
+      status: "warn",
+      reason: `Below your $${Math.round(minLiquidityUsd).toLocaleString("en-US")} minimum liquidity guardrail.`,
+    });
+  } else {
+    const bonus = liquidity >= 1_000_000 ? 6 : 0;
+    const lockBonus = lockedLp !== null && lockedLp >= 80 ? 4 : 0;
+    scoreVal += bonus + lockBonus;
+    const liqLabel = liquidity >= 1_000_000
+      ? `$${(liquidity / 1_000_000).toFixed(2)}M`
+      : `$${Math.round(liquidity / 1000)}K`;
+    breakdown.push({
+      key: "liquidity",
+      label: "Pool Liquidity",
+      value: lockedLp !== null ? `${liqLabel} (${Math.round(lockedLp)}% locked)` : liqLabel,
+      impact: bonus + lockBonus,
+      status: "pass",
+      reason: lockBonus > 0
+        ? `Deep reserve with ${lockedLp!.toFixed(0)}% LP locked on CoinGecko.`
+        : "Meets pool depth threshold without severe slippage exposure.",
+    });
+  }
+
+  // 3. Top-10 Holder Concentration (raw total including LP)
+  if (isRegulatedRwa) {
+    if (rawTop !== null && top > 95) {
+      scoreVal -= 10;
+      flags.push(`Extreme custody concentration (${top.toFixed(1)}%)`);
+      breakdown.push({
+        key: "top10",
+        label: "Top 10 Holders (incl. LP)",
+        value: `${top.toFixed(1)}%`,
+        impact: -10,
+        status: "warn",
+        reason: "Even for custodial RWAs, top-10 share exceeds 95%.",
+      });
+    } else {
+      breakdown.push({
+        key: "top10",
+        label: "Top 10 Holders (incl. LP)",
+        value: rawTop !== null ? `${top.toFixed(1)}%` : "Custodial",
+        impact: 0,
+        status: "pass",
+        reason: "Regulated tokenized asset with backed institutional custody.",
+      });
+    }
+  } else if (isDeepBluechip) {
+    if (rawTop !== null && top > 85) {
+      scoreVal -= 18;
+      flags.push(`Top 10 wallets hold ${top.toFixed(1)}%`);
+      breakdown.push({
+        key: "top10",
+        label: "Top 10 Holders (incl. LP)",
+        value: `${top.toFixed(1)}%`,
+        impact: -18,
+        status: "warn",
+        reason: "Heavy exchange/DAO concentration above 85%.",
+      });
+    } else {
+      breakdown.push({
+        key: "top10",
+        label: "Top 10 Holders (incl. LP)",
+        value: rawTop !== null ? `${top.toFixed(1)}%` : "Bluechip",
+        impact: 0,
+        status: "pass",
+        reason: "Includes CEX/DAO vaults and AMM LP; normal for deep blue-chip Solana assets.",
+      });
+    }
+  } else {
+    if (rawTop === null) {
+      const pen = holdersIndexing ? 10 : 12;
+      scoreVal -= pen;
+      flags.push(holdersIndexing ? "Top 10 holders indexing (<60s)" : "Top 10 holder share unavailable");
+      breakdown.push({
+        key: "top10",
+        label: "Top 10 Holders (incl. LP)",
+        value: holdersIndexing ? "Indexing (<60s)" : "N/A",
+        impact: -pen,
+        status: "warn",
+        reason: "CoinGecko indexes Solana holder distribution on a 60s cycle; unverified distribution carries launch risk.",
+      });
+    } else if (top > maxTop10Pct) {
+      const penalty = top > 85 ? 32 : top > 75 ? 22 : 12;
+      scoreVal -= penalty;
+      flags.push(`Top 10 wallets hold ${top.toFixed(1)}%`);
+      breakdown.push({
+        key: "top10",
+        label: "Top 10 Holders (incl. LP)",
+        value: `${top.toFixed(1)}%`,
+        impact: -penalty,
+        status: penalty >= 22 ? "fail" : "warn",
+        reason: `Exceeds your ${maxTop10Pct}% Top-10 guardrail (includes LP & largest wallets).`,
+      });
+    } else {
+      scoreVal += 4;
+      breakdown.push({
+        key: "top10",
+        label: "Top 10 Holders (incl. LP)",
+        value: `${top.toFixed(1)}%`,
+        impact: 4,
+        status: "pass",
+        reason: `Well-distributed top 10 supply (${top.toFixed(1)}% <= ${maxTop10Pct}% limit).`,
+      });
+    }
+  }
+
+  // 4. Contract Authorities & Honeypot
+  if (rawHoneypot === true) {
+    scoreVal -= 50;
+    flags.push("Honeypot flagged by CoinGecko");
+    breakdown.push({
+      key: "authorities",
+      label: "Contract & Honeypot",
+      value: "HONEYPOT",
+      impact: -50,
+      status: "fail",
+      reason: "CoinGecko Security flagged this token as a honeypot — sells may fail.",
+    });
+  } else if (isRegulatedRwa) {
+    breakdown.push({
+      key: "authorities",
+      label: "Mint & Freeze Authority",
+      value: "Custodial RWA",
+      impact: 0,
+      status: "pass",
+      reason: "Issuer-managed mint/freeze authorities are standard for regulated tokenized equities.",
+    });
+  } else {
+    let authImpact = 0;
+    const authIssues: string[] = [];
+    if (blockMintAuth) {
+      if (rawMint === true) {
+        authImpact -= 22;
+        authIssues.push("Mint active");
+        flags.push("Mint authority is still active");
+      } else if (rawMint === null) {
+        authImpact -= 10;
+        authIssues.push("Mint unverified");
+        flags.push("Mint authority unavailable");
+      }
+    }
+    if (rawFreeze === true) {
+      authImpact -= 12;
+      authIssues.push("Freeze active");
+      flags.push("Freeze authority is still active");
+    }
+    if (authIssues.length === 0 && rawMint === false && rawFreeze !== true) {
+      authImpact = 4;
+    }
+    scoreVal += authImpact;
+    breakdown.push({
+      key: "authorities",
+      label: "Mint & Freeze Authority",
+      value: authIssues.length > 0 ? authIssues.join(" · ") : rawMint === false ? "Disabled" : "Unknown",
+      impact: authImpact,
+      status: authImpact <= -12 ? "fail" : authImpact < 0 ? "warn" : "pass",
+      reason:
+        authImpact > 0
+          ? "Mint and freeze authorities are disabled — supply cannot be diluted or wallets frozen."
+          : authIssues.length > 0
+            ? "Active or unverified authorities let the deployer mint extra supply or freeze trading."
+            : "Mint check passed.",
+    });
+  }
+
+  // 5. Dev / Creator Holding %
+  if (!isRegulatedRwa && devPct !== null) {
+    if (devPct >= 10) {
+      scoreVal -= 20;
+      flags.push(`Dev holds ${devPct.toFixed(1)}% of supply`);
+      breakdown.push({
+        key: "dev_holding",
+        label: "Dev Wallet Share",
+        value: `${devPct.toFixed(1)}%`,
+        impact: -20,
+        status: "fail",
+        reason: "Creator wallet holds >=10% of supply and can dump on buyers.",
+      });
+    } else if (devPct >= 5) {
+      scoreVal -= 10;
+      flags.push(`Elevated dev holding (${devPct.toFixed(1)}%)`);
+      breakdown.push({
+        key: "dev_holding",
+        label: "Dev Wallet Share",
+        value: `${devPct.toFixed(1)}%`,
+        impact: -10,
+        status: "warn",
+        reason: "Creator wallet retains 5–10% of supply.",
+      });
+    } else {
+      scoreVal += 3;
+      breakdown.push({
+        key: "dev_holding",
+        label: "Dev Wallet Share",
+        value: `${devPct.toFixed(1)}%`,
+        impact: 3,
+        status: "pass",
+        reason: devPct === 0 ? "Developer wallet holds 0% of supply." : "Minimal developer supply (<5%).",
+      });
+    }
+  }
+
+  // 6. Socials & Project Metadata
+  if (!isRegulatedRwa && !isDeepBluechip && socials) {
+    const activeChannels: string[] = [];
+    if (socials.twitter) activeChannels.push("X");
+    if (socials.telegram) activeChannels.push("TG");
+    if (socials.websites.length > 0) activeChannels.push("Web");
+    if (socials.discord) activeChannels.push("Discord");
+
+    if (socials.count === 0 && !tokenData.gt_verified) {
+      scoreVal -= 14;
+      flags.push("No socials or website verified");
+      breakdown.push({
+        key: "socials",
+        label: "Socials & Identity",
+        value: "None found",
+        impact: -14,
+        status: "fail",
+        reason: "No Website, X, Telegram, or Discord indexed on CoinGecko — anonymous launch.",
+      });
+    } else if (socials.count === 1 && !tokenData.gt_verified) {
+      scoreVal -= 4;
+      flags.push(`Minimal socials (${activeChannels[0]} only)`);
+      breakdown.push({
+        key: "socials",
+        label: "Socials & Identity",
+        value: activeChannels.join(" · "),
+        impact: -4,
+        status: "warn",
+        reason: `Only ${activeChannels[0]} listed; verify project authenticity before buying.`,
+      });
+    } else {
+      scoreVal += 4;
+      breakdown.push({
+        key: "socials",
+        label: "Socials & Identity",
+        value: activeChannels.length ? activeChannels.join(" · ") : "GT Verified",
+        impact: 4,
+        status: "pass",
+        reason: tokenData.gt_verified
+          ? "GeckoTerminal-verified token metadata with public channels."
+          : `${socials.count} public project channels linked (${activeChannels.join(", ")}).`,
+      });
+    }
+  }
+
+  // 7. Live Buy / Sell Count & USD Volume Pressure
+  const b1 = tokenData.buys_1h ?? null;
+  const s1 = tokenData.sells_1h ?? null;
+  const b24 = tokenData.buys_24h ?? null;
+  const s24 = tokenData.sells_24h ?? null;
+  const use1h = b1 !== null && s1 !== null && b1 + s1 >= 10;
+  const buys = use1h ? b1! : b24;
+  const sells = use1h ? s1! : s24;
+  const winLabel = use1h ? "1h" : "24h";
+  const buyVol = use1h ? (tokenData.buy_volume_1h_usd ?? null) : (tokenData.buy_volume_24h_usd ?? null);
+  const sellVol = use1h ? (tokenData.sell_volume_1h_usd ?? null) : (tokenData.sell_volume_24h_usd ?? null);
+
+  if (buys !== null && sells !== null) {
+    const totalTx = buys + sells;
+    if (totalTx === 0) {
+      scoreVal -= 6;
+      flags.push("Zero recent swaps on primary pool");
+      breakdown.push({
+        key: "flow",
+        label: `Buy/Sell Flow (${winLabel})`,
+        value: "0B / 0S",
+        impact: -6,
+        status: "warn",
+        reason: "Dead or brand-new pool with zero recent swap activity.",
+      });
+    } else {
+      const sellRatio = sells / totalTx;
+      const heavyVolDump =
+        buyVol !== null && sellVol !== null && buyVol + sellVol > 5000 && sellVol > buyVol * 2.5;
+      const flowStr = `${buys}B / ${sells}S`;
+      if ((sellRatio >= 0.72 && totalTx >= 10) || heavyVolDump) {
+        scoreVal -= 12;
+        flags.push(`Heavy ${winLabel} sell pressure (${flowStr})`);
+        breakdown.push({
+          key: "flow",
+          label: `Buy/Sell Flow (${winLabel})`,
+          value: flowStr,
+          impact: -12,
+          status: "fail",
+          reason: heavyVolDump
+            ? `Sell volume ($${Math.round(sellVol!)}) dwarfs buy volume ($${Math.round(buyVol!)}).`
+            : `${Math.round(sellRatio * 100)}% of recent transactions are sells.`,
+        });
+      } else if (buys >= sells && totalTx >= 20) {
+        scoreVal += 4;
+        breakdown.push({
+          key: "flow",
+          label: `Buy/Sell Flow (${winLabel})`,
+          value: flowStr,
+          impact: 4,
+          status: "pass",
+          reason: `Healthy organic buy demand (${buys} buys vs ${sells} sells).`,
+        });
+      } else {
+        breakdown.push({
+          key: "flow",
+          label: `Buy/Sell Flow (${winLabel})`,
+          value: flowStr,
+          impact: 0,
+          status: "info",
+          reason: `Balanced order flow (${buys} buys / ${sells} sells in last ${winLabel}).`,
+        });
+      }
+    }
+  }
+
+  // 8. Launchpad Graduation & Pool Age
+  if (!isRegulatedRwa && !isDeepBluechip) {
+    if (launchpad && !launchpad.completed) {
+      scoreVal -= 12;
+      const gradStr =
+        launchpad.graduation_percentage !== null
+          ? `${launchpad.graduation_percentage.toFixed(0)}% curve`
+          : "Pre-graduation";
+      flags.push(`Bonding curve (${gradStr})`);
+      breakdown.push({
+        key: "age_curve",
+        label: "Age & Launchpad Curve",
+        value: gradStr,
+        impact: -12,
+        status: "warn",
+        reason: "Token is still on Pump.fun/launchpad bonding curve before DEX migration.",
+      });
+    } else if (ageHours !== null) {
+      if (ageHours < 1) {
+        scoreVal -= 10;
+        flags.push(`Fresh launch (${Math.max(1, Math.round(ageHours * 60))}m old)`);
+        breakdown.push({
+          key: "age_curve",
+          label: "Pool Age",
+          value: `${Math.max(1, Math.round(ageHours * 60))}m old`,
+          impact: -10,
+          status: "warn",
+          reason: "Created under 1 hour ago — highest rug and sniper volatility window.",
+        });
+      } else if (ageHours < 24) {
+        scoreVal -= 4;
+        breakdown.push({
+          key: "age_curve",
+          label: "Pool Age",
+          value: `${ageHours.toFixed(1)}h old`,
+          impact: -4,
+          status: "info",
+          reason: "Under 24 hours old; early price discovery phase.",
+        });
+      } else {
+        const ageDays = ageHours / 24;
+        const ageBonus = ageDays >= 7 ? 3 : 0;
+        scoreVal += ageBonus;
+        breakdown.push({
+          key: "age_curve",
+          label: "Pool Age",
+          value: ageDays >= 2 ? `${Math.round(ageDays)}d old` : `${Math.round(ageHours)}h old`,
+          impact: ageBonus,
+          status: "pass",
+          reason: ageDays >= 7 ? "Established trading history (>= 7 days live)." : "Survived initial 24h launch window.",
+        });
+      }
+    }
+  }
+
+  const safetyScore = Math.max(0, Math.min(100, Math.round(scoreVal)));
+  const safeThresholdRaw = asNumber(rules.min_safety_score) ?? asNumber(rules.min_gt_score) ?? 75;
+  const safeThreshold = Math.max(55, Math.min(90, safeThresholdRaw));
+  const highRiskCutoff = Math.min(60, safeThreshold - 10);
+
   const verdict: RiskEvaluation["verdict"] =
-    flags.length >= 2 || score < 45 ? "HIGH_RISK" : flags.length > 0 ? "CAUTION" : "SAFE";
-  return { verdict, flags };
+    rawHoneypot === true || safetyScore < highRiskCutoff || (rawScore !== null && rawScore < 45)
+      ? "HIGH_RISK"
+      : safetyScore < safeThreshold
+        ? "CAUTION"
+        : "SAFE";
+
+  const negLabels = breakdown.filter((b) => b.impact < 0).map((b) => `${b.label} (${b.impact})`);
+  const posLabels = breakdown.filter((b) => b.impact > 0).map((b) => `${b.label} (+${b.impact})`);
+  const gradingSummary =
+    `Graded ${safetyScore}/100 (${verdict}) via CoinGecko Onchain across ${breakdown.length} signals` +
+    (negLabels.length ? `. Deductions: ${negLabels.join(", ")}` : "") +
+    (posLabels.length ? `. Bonuses: ${posLabels.join(", ")}` : "") +
+    ".";
+
+  return {
+    verdict,
+    safety_score: safetyScore,
+    flags,
+    asset_class: assetClass,
+    risk_breakdown: breakdown,
+    grading_summary: gradingSummary,
+  };
 }
 
 class TokenBucketLimiter {
@@ -632,26 +1354,38 @@ class Market {
     this.trackAddress(address);
     const { base, headers, source, tier } = this.endpoint();
     const url = `${base}/networks/solana/tokens/${address}`;
-    const [dataRes, infoRes, poolsRes] = await Promise.allSettled([
-      this.get<Record<string, unknown>>(url, headers),
+    const apiKey = Deno.env.get("COINGECKO_API_KEY")?.trim() || "";
+    const isPaid = Boolean(apiKey && (tier === "pro" || tier === "analyst"));
+
+    const [dataRes, infoRes, holdersRes] = await Promise.allSettled([
+      this.get<Record<string, unknown>>(`${url}?include=top_pools`, headers),
       this.get<Record<string, unknown>>(`${url}/info`, headers),
-      this.get<Record<string, unknown>>(`${url}/pools`, headers),
+      isPaid
+        ? this.get<Record<string, unknown>>(`${url}/top_holders?holders=10`, headers)
+        : Promise.resolve(null),
     ]);
     if (dataRes.status === "rejected") {
       throw dataRes.reason;
     }
 
     const attrs = ((dataRes.value?.data as Record<string, unknown>)?.attributes as Record<string, unknown>) || {};
+    const includedPools = (dataRes.value?.included as Array<Record<string, unknown>> | undefined) || [];
     const infoAttrs =
       infoRes.status === "fulfilled"
         ? (((infoRes.value?.data as Record<string, unknown> | undefined)?.attributes as Record<string, unknown>) || {})
         : {};
     const holders = (infoAttrs.holders as Record<string, unknown> | undefined) || {};
     const distribution = (holders.distribution_percentage as Record<string, unknown> | undefined) || {};
-    const poolData =
-      poolsRes.status === "fulfilled"
-        ? ((poolsRes.value?.data as Array<Record<string, unknown>> | undefined) || [])
-        : [];
+
+    let poolData = includedPools.filter((p) => p?.type === "pool" || Boolean((p?.attributes as Record<string, unknown>)?.address));
+    if (poolData.length === 0) {
+      try {
+        const poolsRes = await this.get<Record<string, unknown>>(`${url}/pools`, headers);
+        poolData = (poolsRes?.data as Array<Record<string, unknown>> | undefined) || [];
+      } catch {
+        poolData = [];
+      }
+    }
 
     const poolSummaries = poolData.slice(0, 5).map((p) => {
       const pa = (p?.attributes as Record<string, unknown> | undefined) || {};
@@ -664,11 +1398,120 @@ class Market {
       };
     });
 
+    const primaryPoolAttrs = (poolData[0]?.attributes as Record<string, unknown> | undefined) || {};
+    const primaryPoolAddr = typeof primaryPoolAttrs.address === "string" ? primaryPoolAttrs.address : null;
+
+    let volAttrs: Record<string, unknown> = {};
+    if (primaryPoolAddr) {
+      try {
+        const pv = await this.get<Record<string, unknown>>(
+          `${base}/networks/solana/pools/${primaryPoolAddr}?include_volume_breakdown=true`,
+          headers,
+        );
+        volAttrs = ((pv?.data as Record<string, unknown> | undefined)?.attributes as Record<string, unknown>) || {};
+      } catch {
+        volAttrs = {};
+      }
+    }
+
+    const mergedPoolAttrs = { ...primaryPoolAttrs, ...volAttrs };
+    const txns = (mergedPoolAttrs.transactions as Record<string, Record<string, unknown>> | undefined) || {};
+    const tx1h = txns.h1 || {};
+    const tx24h = txns.h24 || {};
+    const buyVolMap = (mergedPoolAttrs.buy_volume_usd as Record<string, unknown> | undefined) || {};
+    const sellVolMap = (mergedPoolAttrs.sell_volume_usd as Record<string, unknown> | undefined) || {};
+    const netVolMap = (mergedPoolAttrs.net_buy_volume_usd as Record<string, unknown> | undefined) || {};
+
+    const poolCreatedAt = typeof mergedPoolAttrs.pool_created_at === "string" ? mergedPoolAttrs.pool_created_at : null;
+    let poolAgeHours: number | null = null;
+    if (poolCreatedAt) {
+      const parsedMs = Date.parse(poolCreatedAt);
+      if (Number.isFinite(parsedMs)) {
+        poolAgeHours = Math.max(0, (Date.now() - parsedMs) / 3_600_000);
+      }
+    }
+
+    // Parse Top 10 holders from /info or /top_holders (raw total INCLUDING LP)
+    let top10Pct = asNumber(distribution.top_10 ?? attrs.top_10_holder_pct);
+    let parsedHoldersCount = asNumber(holders.count);
+    let holdersIndexing = false;
+
+    if (top10Pct === null) {
+      let holderItems: Array<Record<string, unknown>> = [];
+      if (holdersRes.status === "fulfilled" && holdersRes.value) {
+        const hData = holdersRes.value.data as Record<string, unknown> | Array<Record<string, unknown>> | undefined;
+        if (Array.isArray(hData)) {
+          holderItems = hData;
+        } else if (hData && typeof hData === "object") {
+          const hAttrs = (hData.attributes as Record<string, unknown> | undefined) || {};
+          if (Array.isArray(hAttrs.holders)) {
+            holderItems = hAttrs.holders as Array<Record<string, unknown>>;
+          }
+        }
+      }
+      if (holderItems.length > 0) {
+        const pctVals = holderItems
+          .slice(0, 10)
+          .map((item) => {
+            const inner = (item.attributes as Record<string, unknown> | undefined) || item;
+            return asNumber(inner.percentage);
+          })
+          .filter((v): v is number => v !== null);
+        if (pctVals.length > 0) {
+          top10Pct = Math.min(100, pctVals.reduce((a, b) => a + b, 0));
+          if (parsedHoldersCount === null) parsedHoldersCount = holderItems.length;
+        }
+      }
+      if (top10Pct === null && holderItems.length === 0) {
+        holdersIndexing = true;
+      }
+    }
+
+    const hasSocialFields =
+      "websites" in infoAttrs ||
+      "twitter_handle" in infoAttrs ||
+      "telegram_handle" in infoAttrs ||
+      "discord_url" in infoAttrs;
+    const websitesRaw = Array.isArray(infoAttrs.websites)
+      ? infoAttrs.websites.filter((w): w is string => typeof w === "string" && w.trim().length > 0)
+      : [];
+    const twitter = typeof infoAttrs.twitter_handle === "string" && infoAttrs.twitter_handle.trim()
+      ? infoAttrs.twitter_handle.trim()
+      : null;
+    const telegram = typeof infoAttrs.telegram_handle === "string" && infoAttrs.telegram_handle.trim()
+      ? infoAttrs.telegram_handle.trim()
+      : null;
+    const discord = typeof infoAttrs.discord_url === "string" && infoAttrs.discord_url.trim()
+      ? infoAttrs.discord_url.trim()
+      : null;
+    const socialsCount =
+      (websitesRaw.length > 0 ? 1 : 0) + (twitter ? 1 : 0) + (telegram ? 1 : 0) + (discord ? 1 : 0);
+
+    const lpRaw = (infoAttrs.launchpad_details ?? attrs.launchpad_details) as Record<string, unknown> | null | undefined;
+    const launchpadDetails: LaunchpadDetails | null = lpRaw && typeof lpRaw === "object"
+      ? {
+          graduation_percentage: asNumber(lpRaw.graduation_percentage),
+          completed: Boolean(lpRaw.completed),
+          completed_at: typeof lpRaw.completed_at === "string" ? lpRaw.completed_at : null,
+        }
+      : null;
+
     const attrChange = (attrs.price_change_percentage as Record<string, unknown> | undefined) || {};
     let priceChange24h = asNumber(attrChange.h24);
     if (priceChange24h === null && poolSummaries.length > 0) {
       priceChange24h = poolSummaries[0].price_change_24h_pct;
     }
+
+    const gtDetailsRaw = infoAttrs.gt_score_details as Record<string, unknown> | undefined;
+    const gtDetails: Record<string, number> | null = gtDetailsRaw && typeof gtDetailsRaw === "object"
+      ? Object.fromEntries(
+          Object.entries(gtDetailsRaw)
+            .map(([k, v]) => [k, asNumber(v)])
+            .filter((entry): entry is [string, number] => entry[1] !== null),
+        )
+      : null;
+
+    const liqFallback = asNumber(attrs.total_reserve_in_usd) ?? asNumber(mergedPoolAttrs.reserve_in_usd);
 
     const result: TokenData = {
       address,
@@ -676,32 +1519,47 @@ class Market {
       symbol: (attrs.symbol as string | null) ?? null,
       price_usd: asNumber(attrs.price_usd),
       price_change_24h_pct: priceChange24h,
-      liquidity_usd: asNumber(attrs.total_reserve_in_usd),
+      liquidity_usd: liqFallback,
+      fdv_usd: asNumber(attrs.fdv_usd),
+      market_cap_usd: asNumber(attrs.market_cap_usd) ?? asNumber(attrs.fdv_usd),
       gt_score: asNumber(infoAttrs.gt_score ?? attrs.gt_score),
-      top_10_holder_pct: asNumber(distribution.top_10 ?? attrs.top_10_holder_pct),
+      gt_verified: typeof infoAttrs.gt_verified === "boolean" ? infoAttrs.gt_verified : null,
+      gt_score_details: gtDetails,
+      top_10_holder_pct: top10Pct,
+      holders_count: parsedHoldersCount,
+      holders_indexing: holdersIndexing,
       mint_authority_active: authorityActive(infoAttrs.mint_authority),
       freeze_authority_active: authorityActive(infoAttrs.freeze_authority),
+      is_honeypot: authorityActive(infoAttrs.is_honeypot),
+      developer_holding_percentage: asNumber(infoAttrs.developer_holding_percentage),
+      socials: infoRes.status === "fulfilled" && hasSocialFields
+        ? {
+            websites: websitesRaw,
+            twitter,
+            telegram,
+            discord,
+            count: socialsCount,
+          }
+        : null,
+      launchpad_details: launchpadDetails,
+      pool_created_at: poolCreatedAt,
+      pool_age_hours: poolAgeHours,
+      locked_liquidity_percentage: asNumber(mergedPoolAttrs.locked_liquidity_percentage),
+      buys_1h: asNumber(tx1h.buys),
+      sells_1h: asNumber(tx1h.sells),
+      buys_24h: asNumber(tx24h.buys),
+      sells_24h: asNumber(tx24h.sells),
+      buyers_24h: asNumber(tx24h.buyers),
+      sellers_24h: asNumber(tx24h.sellers),
+      buy_volume_1h_usd: asNumber(buyVolMap.h1),
+      sell_volume_1h_usd: asNumber(sellVolMap.h1),
+      buy_volume_24h_usd: asNumber(buyVolMap.h24),
+      sell_volume_24h_usd: asNumber(sellVolMap.h24),
+      net_buy_volume_24h_usd: asNumber(netVolMap.h24),
       pools: poolSummaries,
       data_source: [source],
       updated_at: Date.now() / 1000,
     };
-
-    const apiKey = Deno.env.get("COINGECKO_API_KEY")?.trim() || "";
-    if (apiKey && (tier === "pro" || tier === "analyst") && result.top_10_holder_pct === null) {
-      try {
-        const holdersResp = await this.get<Record<string, unknown>>(`${url}/top_holders`, headers);
-        const items = (holdersResp?.data as Array<Record<string, unknown>> | undefined) || [];
-        const values = items.slice(0, 10).map((x) => {
-          const xa = (x?.attributes as Record<string, unknown> | undefined) || {};
-          return asNumber(xa.percentage);
-        });
-        if (values.length === 10 && values.every((v): v is number => v !== null)) {
-          result.top_10_holder_pct = values.reduce((a, b) => a + b, 0);
-        }
-      } catch {
-        // Ignore optional top_holders error
-      }
-    }
 
     return result;
   }
@@ -726,63 +1584,237 @@ class Market {
     return parsed;
   }
 
-  async counterPick(exclude: string, preferStocks = false): Promise<CounterPick | null> {
-    const candidates = Object.entries(SAFE).filter(([, addr]) => addr !== exclude);
-    if (preferStocks) {
-      candidates.sort(([a], [b]) => {
-        const aStock = a === "NVDAX" || a === "TSLAX" ? 0 : 1;
-        const bStock = b === "NVDAX" || b === "TSLAX" ? 0 : 1;
-        return aStock - bStock;
-      });
+  async resolveTokenAddress(rawText: string): Promise<string | null> {
+    const direct = extractAddress(rawText);
+    if (direct) return direct;
+
+    const query = extractSearchQuery(rawText);
+    if (!query || query.length < 2) return null;
+
+    const normalized = query.toLowerCase();
+    if (KNOWN_ALIASES[normalized]) return KNOWN_ALIASES[normalized];
+    const firstWord = normalized.split(/\s+/)[0];
+    if (KNOWN_ALIASES[firstWord]) return KNOWN_ALIASES[firstWord];
+
+    const { base, headers } = this.endpoint();
+    try {
+      const searchUrl = `${base}/search/pools?query=${encodeURIComponent(query)}&network=solana`;
+      const resp = await this.get<Record<string, unknown>>(searchUrl, headers);
+      const pools = (resp?.data as Array<Record<string, unknown>> | undefined) || [];
+      let bestAddr: string | null = null;
+      let bestReserve = -1;
+
+      for (const pool of pools) {
+        const attrs = (pool?.attributes as Record<string, unknown> | undefined) || {};
+        const rels = (pool?.relationships as Record<string, unknown> | undefined) || {};
+        const baseRel = (rels?.base_token as Record<string, unknown> | undefined)?.data as
+          | Record<string, unknown>
+          | undefined;
+        const rawId = typeof baseRel?.id === "string" ? baseRel.id : "";
+        if (!rawId.startsWith("solana_")) continue;
+        const mint = rawId.slice("solana_".length);
+        if (!isValidSolanaPubkey(mint)) continue;
+        const reserve = asNumber(attrs.reserve_in_usd) ?? 0;
+        if (reserve > bestReserve) {
+          bestReserve = reserve;
+          bestAddr = mint;
+        }
+      }
+      if (bestAddr) return bestAddr;
+    } catch {
+      // Ignore upstream search errors and let caller return 422
     }
-    if (candidates.length === 0) return null;
+    return null;
+  }
+
+  async counterPick(
+    exclude: string,
+    preferStocks = false,
+    targetPriceUsd?: number | null,
+    targetMcapUsd?: number | null,
+  ): Promise<CounterPick | null> {
+    const candidates = Object.entries(SAFE_CANDIDATES)
+      .filter(([, addr]) => addr !== exclude && !STABLECOIN_MINTS.has(addr))
+      .slice(0, 30);
+
+    const formatCompactUsd = (val: number | null): string => {
+      if (val === null || val <= 0) return "";
+      if (val >= 1e9) return `MCap $${(val / 1e9).toFixed(1)}B`;
+      if (val >= 1e6) return `MCap $${(val / 1e6).toFixed(1)}M`;
+      return `MCap $${Math.round(val / 1e3)}K`;
+    };
+
+    const scoreCandidate = (
+      address: string,
+      price: number,
+      gtScore: number | null,
+      liquidity: number | null,
+      mcapUsd: number | null,
+      change24h: number | null,
+    ): number => {
+      const isStock = STOCK_ADDRESS_SET.has(address);
+      const effectiveMcap = mcapUsd ?? (liquidity ? liquidity * 3 : null);
+      let mcapScore = 18;
+      if (targetMcapUsd && targetMcapUsd > 0 && effectiveMcap && effectiveMcap > 0) {
+        mcapScore = Math.max(0, 42 - Math.abs(Math.log10(effectiveMcap / targetMcapUsd)) * 14);
+        if (targetMcapUsd < 500_000_000 && effectiveMcap > 5_000_000_000) {
+          mcapScore -= 12;
+        }
+      } else if (targetPriceUsd && targetPriceUsd > 0 && price > 0) {
+        mcapScore = Math.max(0, 34 - Math.abs(Math.log10(price / targetPriceUsd)) * 12);
+      }
+
+      const safetyBonus = ((gtScore ?? 75) / 100) * 22 + ((liquidity ?? 0) >= 1_000_000 ? 6 : 2);
+      let rewardBonus = 0;
+      if (change24h !== null) {
+        if (change24h < -12) rewardBonus = -8;
+        else if (change24h > 300) rewardBonus = 4;
+        else rewardBonus = Math.max(-5, Math.min(22, change24h * 0.65));
+      }
+      const stockBoost = isStock ? (preferStocks ? 26 : 4) : 0;
+      return mcapScore + safetyBonus + rewardBonus + stockBoost;
+    };
+
+    interface PoolCandidate {
+      symbol: string;
+      name: string;
+      address: string;
+      price: number;
+      change24h: number | null;
+      liquidity: number | null;
+      mcap: number | null;
+      gtScore: number | null;
+    }
 
     const { base, headers, source } = this.endpoint();
+    const pool = new Map<string, PoolCandidate>();
+
     try {
       const joined = candidates.map(([, addr]) => addr).join(",");
-      const data = await this.get<Record<string, unknown>>(
-        `${base}/networks/solana/tokens/multi/${joined}`,
-        headers,
-      );
-      const byAddress = new Map<string, Record<string, unknown>>();
-      for (const item of (data?.data as Array<Record<string, unknown>> | undefined) || []) {
-        const attrs = (item?.attributes as Record<string, unknown> | undefined) || {};
-        if (typeof attrs.address === "string") byAddress.set(attrs.address, attrs);
+      const [multiRes, trendingRes] = await Promise.allSettled([
+        joined
+          ? this.get<Record<string, unknown>>(`${base}/networks/solana/tokens/multi/${joined}`, headers)
+          : Promise.resolve(null),
+        this.get<Record<string, unknown>>(`${base}/networks/solana/trending_pools`, headers),
+      ]);
+
+      if (multiRes.status === "fulfilled" && multiRes.value) {
+        const items = (multiRes.value.data as Array<Record<string, unknown>> | undefined) || [];
+        const symbolByAddr = new Map(candidates.map(([sym, addr]) => [addr, sym]));
+        for (const item of items) {
+          const attrs = (item?.attributes as Record<string, unknown> | undefined) || {};
+          const addr = typeof attrs.address === "string" ? attrs.address : "";
+          if (!addr || addr === exclude || STABLECOIN_MINTS.has(addr)) continue;
+          const price = asNumber(attrs.price_usd);
+          if (!price || price <= 0) continue;
+          const pct = (attrs.price_change_percentage as Record<string, unknown> | undefined) || {};
+          const liquidity = asNumber(attrs.total_reserve_in_usd);
+          const mcap = asNumber(attrs.market_cap_usd) ?? asNumber(attrs.fdv_usd);
+          const gtScore = asNumber(attrs.gt_score);
+          const stockEntry = Object.entries(TOKENIZED_STOCKS).find(([, s]) => s.address === addr);
+          const sym = stockEntry ? stockEntry[0] : (attrs.symbol as string | null) || symbolByAddr.get(addr) || addr.slice(0, 6);
+          const name = stockEntry ? stockEntry[1].name : (attrs.name as string | null) || sym;
+          pool.set(addr, {
+            symbol: sym,
+            name,
+            address: addr,
+            price,
+            change24h: asNumber(pct.h24),
+            liquidity,
+            mcap,
+            gtScore,
+          });
+        }
       }
-      for (const [symbol, address] of candidates) {
-        const a = byAddress.get(address) || {};
-        const price = asNumber(a.price_usd);
-        if (price) {
-          const pct = (a.price_change_percentage as Record<string, unknown> | undefined) || {};
-          return {
-            symbol,
-            name: (a.name as string | null) || symbol,
-            address,
-            price_usd: price,
-            price_change_24h_pct: asNumber(pct.h24),
-            liquidity_usd: asNumber(a.total_reserve_in_usd),
-            gt_score: asNumber(a.gt_score),
+
+      if (trendingRes.status === "fulfilled" && trendingRes.value) {
+        const items = (trendingRes.value.data as Array<Record<string, unknown>> | undefined) || [];
+        for (const item of items) {
+          const attrs = (item?.attributes as Record<string, unknown> | undefined) || {};
+          const rels = (item?.relationships as Record<string, unknown> | undefined) || {};
+          const baseRel = (rels?.base_token as Record<string, unknown> | undefined)?.data as
+            | Record<string, unknown>
+            | undefined;
+          const rawId = typeof baseRel?.id === "string" ? baseRel.id : "";
+          if (!rawId.startsWith("solana_")) continue;
+          const addr = rawId.slice("solana_".length);
+          if (!isValidSolanaPubkey(addr) || addr === exclude || STABLECOIN_MINTS.has(addr)) continue;
+          if (pool.has(addr)) continue;
+          const price = asNumber(attrs.base_token_price_usd);
+          if (!price || price <= 0) continue;
+          const liquidity = asNumber(attrs.reserve_in_usd);
+          const mcap = asNumber(attrs.market_cap_usd) ?? asNumber(attrs.fdv_usd);
+          const gtScore = asNumber(attrs.gt_score);
+          const pct = (attrs.price_change_percentage as Record<string, unknown> | undefined) || {};
+          const rawName = typeof attrs.name === "string" ? attrs.name : "";
+          const baseSym = rawName.includes("/") ? rawName.split("/")[0].trim() : rawName.trim();
+          const sym = baseSym || addr.slice(0, 6);
+          pool.set(addr, {
+            symbol: sym,
+            name: sym,
+            address: addr,
+            price,
+            change24h: asNumber(pct.h24),
+            liquidity,
+            mcap,
+            gtScore,
+          });
+        }
+      }
+
+      let bestPick: CounterPick | null = null;
+      let bestScore = -Infinity;
+
+      for (const c of pool.values()) {
+        const liq = c.liquidity ?? 0;
+        if (liq < 150_000) continue;
+        const mcapVal = c.mcap ?? liq;
+        if (mcapVal < 1_000_000 && liq < 350_000) continue;
+        const isStock = STOCK_ADDRESS_SET.has(c.address);
+        if (!isStock && c.gtScore !== null && c.gtScore < 55) continue;
+
+        const s = scoreCandidate(c.address, c.price, c.gtScore, c.liquidity, c.mcap, c.change24h);
+        if (s > bestScore) {
+          bestScore = s;
+          const mcapTag = formatCompactUsd(c.mcap);
+          const gtTag = isStock ? "Tokenized Stock" : c.gtScore !== null ? `GT ${Math.round(c.gtScore)}` : "Trending";
+          const momTag =
+            c.change24h !== null ? ` · ${c.change24h > 0 ? "+" : ""}${c.change24h.toFixed(1)}% 24h` : "";
+          const parts = [mcapTag, gtTag].filter(Boolean).join(" · ");
+          bestPick = {
+            symbol: c.symbol,
+            name: c.name,
+            address: c.address,
+            price_usd: c.price,
+            price_change_24h_pct: c.change24h,
+            liquidity_usd: c.liquidity,
+            market_cap_usd: c.mcap,
+            gt_score: c.gtScore,
             data_source: source,
-            note: "Established counter-pick; safety is not guaranteed.",
+            note: `${parts}${momTag}`,
           };
         }
       }
+      if (bestPick) return bestPick;
     } catch {
-      for (const [symbol, address] of candidates) {
-        const cached = this.universeData.get(address);
-        if (cached && cached.price_usd) {
-          return {
-            symbol,
-            name: cached.name || symbol,
-            address,
-            price_usd: cached.price_usd,
-            price_change_24h_pct: cached.price_change_24h_pct ?? null,
-            liquidity_usd: cached.liquidity_usd ?? null,
-            gt_score: cached.gt_score ?? null,
-            data_source: cached.data_source || source,
-            note: "Established counter-pick (cached); safety is not guaranteed.",
-          };
-        }
+      // Fall through to cached universe fallback
+    }
+
+    for (const [symbol, address] of candidates) {
+      const cached = this.universeData.get(address);
+      if (cached && cached.price_usd) {
+        return {
+          symbol,
+          name: cached.name || symbol,
+          address,
+          price_usd: cached.price_usd,
+          price_change_24h_pct: cached.price_change_24h_pct ?? null,
+          liquidity_usd: cached.liquidity_usd ?? null,
+          market_cap_usd: null,
+          gt_score: cached.gt_score ?? null,
+          data_source: cached.data_source || source,
+          note: "Same-tier verified alternative (cached); verify risks before signing.",
+        };
       }
     }
     return null;
@@ -796,17 +1828,31 @@ const market = new Market();
 // =============================================================================
 
 const ROAST_SYSTEM_PROMPT =
-  "You are Ray, a sharp, no-nonsense Solana trading reality check. " +
-  "Write exactly two short, punchy plain-English sentences explaining the deterministic token verdict. " +
-  "Never invent numbers, never contradict the verdict, and mention the safer counter-pick if provided.";
+  "You are Ray, a sharp Solana smart-contract risk analyst. " +
+  "Write exactly two concrete, high-signal sentences referencing the provided on-chain numbers (Safety Score, GT Score, Top 10 holder share, liquidity, or mint/freeze authority). " +
+  "Never output generic filler and never invent numbers. " +
+  "If verdict is SAFE, confirm why the contract and liquidity look clean without telling the user to buy another coin. " +
+  "If verdict is CAUTION or HIGH_RISK, explain the specific smart-chain threat and why the counter-pick offers cleaner risk-reward.";
 
 function fallbackRoast(verdict: RiskEvaluation, pick: CounterPick | null, token?: Partial<TokenData> | null): string {
   const symbol = token?.symbol || "this token";
-  const reasons = verdict.flags.length > 0 ? verdict.flags.join(", ") : "no guardrail flags triggered";
+  const liqStr =
+    token?.liquidity_usd != null ? `$${Math.round(token.liquidity_usd).toLocaleString("en-US")}` : "unknown";
+  if (verdict.verdict === "SAFE") {
+    const extra =
+      verdict.asset_class === "regulated_rwa"
+        ? "Regulated tokenized asset with institutional custody."
+        : `Mint authority is ${token?.mint_authority_active ? "active" : "disabled"} and top-10 concentration sits at ${token?.top_10_holder_pct != null ? `${token.top_10_holder_pct.toFixed(1)}%` : "N/A"}.`;
+    return (
+      `${symbol} passes Ray smart-chain checks (${verdict.safety_score}/100 Safety, ${liqStr} liquidity). ` +
+      extra
+    );
+  }
+  const reasons = verdict.flags.length > 0 ? verdict.flags.join(", ") : "elevated contract risk";
   const alternative = pick?.symbol || "a liquid Solana asset";
   return (
-    `Ray's verdict on ${symbol} is ${verdict.verdict}: ${reasons}. ` +
-    `Consider ${alternative} instead, and always verify risks before signing.`
+    `${symbol} flagged ${verdict.verdict} (${verdict.safety_score}/100): ${reasons}. ` +
+    `Consider ${alternative} (${pick?.note || "higher safety tier"}) instead.`
   );
 }
 
@@ -871,8 +1917,8 @@ async function callOpenAiChat(
         { role: "system", content: ROAST_SYSTEM_PROMPT },
         { role: "user", content: userPrompt },
       ],
-      temperature: 0.4,
-      max_tokens: 140,
+      temperature: 0.35,
+      max_tokens: 160,
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -888,7 +1934,42 @@ async function generateRoast(
   token?: Partial<TokenData> | null,
 ): Promise<string> {
   const baseSummary = fallbackRoast(verdict, pick, token);
-  const userPrompt = `Explain this deterministic verdict in exactly two short sentences without inventing any data: ${baseSummary}`;
+  const socials = token?.socials;
+  const socialsStr = socials
+    ? `${socials.count} (${[socials.twitter ? "X" : "", socials.telegram ? "TG" : "", socials.websites.length ? "Web" : "", socials.discord ? "Discord" : ""].filter(Boolean).join(", ") || "None"})`
+    : "N/A";
+  const top10Str =
+    token?.top_10_holder_pct != null
+      ? `${token.top_10_holder_pct.toFixed(1)}%`
+      : token?.holders_indexing
+        ? "Indexing (<60s)"
+        : "N/A";
+  const flowStr =
+    token?.buys_24h != null && token?.sells_24h != null
+      ? `${token.buys_24h}B / ${token.sells_24h}S (24h)`
+      : "N/A";
+  const gradeFactors = (verdict.risk_breakdown || [])
+    .filter((f) => f.impact !== 0)
+    .map((f) => `${f.label}: ${f.value} (${f.impact > 0 ? `+${f.impact}` : f.impact})`)
+    .join("; ");
+
+  const metricsLines = [
+    `Token: ${token?.name || token?.symbol || "Unknown"} (${token?.symbol || "N/A"})`,
+    `Asset Class: ${verdict.asset_class}`,
+    `Verdict: ${verdict.verdict} (Safety Score: ${verdict.safety_score}/100)`,
+    `GT Score: ${token?.gt_score ?? "N/A"} | Liquidity USD: ${token?.liquidity_usd != null ? Math.round(token.liquidity_usd) : "N/A"}`,
+    `Price USD: ${token?.price_usd ?? "N/A"} | 24h Change: ${token?.price_change_24h_pct ?? "N/A"}%`,
+    `Top 10 Holders (incl. LP): ${top10Str} | Dev Holding: ${token?.developer_holding_percentage != null ? `${token.developer_holding_percentage.toFixed(1)}%` : "N/A"} | Mint Active: ${token?.mint_authority_active ?? "N/A"} | Freeze Active: ${token?.freeze_authority_active ?? "N/A"}`,
+    `Socials: ${socialsStr} | Swap Flow: ${flowStr} | Age (h): ${token?.pool_age_hours != null ? token.pool_age_hours.toFixed(1) : "N/A"}`,
+    `Grading Factors: ${gradeFactors || "Standard baseline"}`,
+    `Triggered Flags: ${verdict.flags.length ? verdict.flags.join("; ") : "None"}`,
+  ];
+  if (verdict.verdict !== "SAFE" && pick) {
+    metricsLines.push(
+      `Ray Recommendation: ${pick.symbol} ($${pick.price_usd}, GT ${pick.gt_score ?? "N/A"}, 24h ${pick.price_change_24h_pct ?? "N/A"}%)`,
+    );
+  }
+  const userPrompt = `Analyze this Solana asset strictly from the metrics below in 2 crisp sentences:\n${metricsLines.join("\n")}`;
   const timeoutMs = (Number(Deno.env.get("LLM_TIMEOUT_SECONDS") || "8") || 8) * 1000;
 
   for (const provider of providerOrder()) {
@@ -1084,31 +2165,67 @@ async function getMirrorMap(): Promise<Map<string, MirrorRow>> {
   return map;
 }
 
-async function createMirrorMintFast(connection: Connection, payer: Keypair, decimals = 6): Promise<PublicKey> {
+async function createMirrorMintFast(
+  connection: Connection,
+  payer: Keypair,
+  decimals = 6,
+  meta?: { name?: string | null; symbol?: string | null },
+): Promise<PublicKey> {
   const mintKp = Keypair.generate();
   const rent = await connection.getMinimumBalanceForRentExemption(MINT_LEN, "confirmed");
-  const { blockhash } = await connection.getLatestBlockhash("confirmed");
-  const tx = new Transaction({
-    feePayer: payer.publicKey,
-    recentBlockhash: blockhash,
-  });
-  tx.add(
-    SystemProgram.createAccount({
-      fromPubkey: payer.publicKey,
-      newAccountPubkey: mintKp.publicKey,
-      lamports: rent,
-      space: MINT_LEN,
-      programId: TOKEN_PROGRAM_ID,
-    }),
-    initializeMintInstruction(mintKp.publicKey, decimals, payer.publicKey),
-  );
-  tx.sign(payer, mintKp);
-  const sig = await connection.sendRawTransaction(tx.serialize(), {
-    skipPreflight: false,
-    preflightCommitment: "confirmed",
-  });
-  await confirmSignatureHttp(connection, sig);
-  return mintKp.publicKey;
+  const cleanSym = (meta?.symbol || "dRAY").trim() || "dRAY";
+  const cleanName = (meta?.name || cleanSym).trim() || cleanSym;
+
+  // Attempt single-tx SPL mint + Metaplex Token Metadata V3 so wallets render real names/symbols
+  try {
+    const { blockhash } = await connection.getLatestBlockhash("confirmed");
+    const tx = new Transaction({
+      feePayer: payer.publicKey,
+      recentBlockhash: blockhash,
+    });
+    tx.add(
+      SystemProgram.createAccount({
+        fromPubkey: payer.publicKey,
+        newAccountPubkey: mintKp.publicKey,
+        lamports: rent,
+        space: MINT_LEN,
+        programId: TOKEN_PROGRAM_ID,
+      }),
+      initializeMintInstruction(mintKp.publicKey, decimals, payer.publicKey),
+      createMetadataV3Instruction(mintKp.publicKey, payer.publicKey, payer.publicKey, cleanName, cleanSym),
+    );
+    tx.sign(payer, mintKp);
+    const sig = await connection.sendRawTransaction(tx.serialize(), {
+      skipPreflight: false,
+      preflightCommitment: "confirmed",
+    });
+    await confirmSignatureHttp(connection, sig);
+    return mintKp.publicKey;
+  } catch {
+    // Best-effort fallback: deploy bare SPL mint immediately so Devnet auto-deploy never fails
+    const { blockhash } = await connection.getLatestBlockhash("confirmed");
+    const tx = new Transaction({
+      feePayer: payer.publicKey,
+      recentBlockhash: blockhash,
+    });
+    tx.add(
+      SystemProgram.createAccount({
+        fromPubkey: payer.publicKey,
+        newAccountPubkey: mintKp.publicKey,
+        lamports: rent,
+        space: MINT_LEN,
+        programId: TOKEN_PROGRAM_ID,
+      }),
+      initializeMintInstruction(mintKp.publicKey, decimals, payer.publicKey),
+    );
+    tx.sign(payer, mintKp);
+    const sig = await connection.sendRawTransaction(tx.serialize(), {
+      skipPreflight: false,
+      preflightCommitment: "confirmed",
+    });
+    await confirmSignatureHttp(connection, sig);
+    return mintKp.publicKey;
+  }
 }
 
 const inflightResolves = new Map<string, Promise<MirrorRow>>();
@@ -1134,16 +2251,21 @@ async function resolveMint(address: string, symbol?: string | null, name?: strin
       .maybeSingle();
     if (recheck) return recheck as MirrorRow;
 
+    const cleanSymbol = (symbol || address.slice(0, 6)).trim() || address.slice(0, 6);
+    const mirrorSymbol = cleanSymbol.startsWith("d") ? cleanSymbol : `d${cleanSymbol}`;
+    const cleanName = (typeof name === "string" ? name.trim() : "") || symbol || address.slice(0, 6);
+
     const payer = getTreasuryKeypair();
     const connection = getConnection();
-    const mintPk = await createMirrorMintFast(connection, payer, 6);
+    const mintPk = await createMirrorMintFast(connection, payer, 6, {
+      name: `${cleanName} (Devnet)`,
+      symbol: mirrorSymbol,
+    });
 
-    const cleanSymbol = (symbol || address.slice(0, 6)).trim() || address.slice(0, 6);
-    const cleanName = (typeof name === "string" ? name.trim() : "") || symbol || address.slice(0, 6);
     const entry: MirrorRow = {
       mainnet_address: address,
       devnet_mint: mintPk.toBase58(),
-      symbol: cleanSymbol.startsWith("d") ? cleanSymbol : `d${cleanSymbol}`,
+      symbol: mirrorSymbol,
       name: cleanName,
       decimals: 6,
       created_at: Date.now() / 1000,
@@ -1314,13 +2436,13 @@ async function handleDemoScenarios(): Promise<Response> {
     {
       id: "NVDAX",
       name: "NVIDIA xStock",
-      address: SAFE.NVDAX,
+      address: NVDAX_MINT,
       description: "Tokenized stock",
     },
     {
       id: "TSLAX",
       name: "Tesla xStock",
-      address: SAFE.TSLAX,
+      address: TSLAX_MINT,
       description: "Tokenized stock",
     },
   ];
@@ -1380,8 +2502,8 @@ async function handleMirrors(): Promise<Response> {
 async function handleResolveMirror(req: Request): Promise<Response> {
   const body = await parseJsonBody(req);
   const text = extractCheckText(body);
-  const address = extractAddress(text);
-  if (!address) throw new HttpError(422, "No Solana address found");
+  const address = await market.resolveTokenAddress(text);
+  if (!address) throw new HttpError(422, "No Solana token found for input");
   assertValidPubkey(address);
 
   const t0 = performance.now();
@@ -1426,21 +2548,76 @@ async function handleResolveMirror(req: Request): Promise<Response> {
   });
 }
 
+async function handleStocks(): Promise<Response> {
+  const entries = Object.entries(TOKENIZED_STOCKS);
+  const addresses = entries.map(([, info]) => info.address);
+  const { base, headers, source } = market.endpoint();
+  const byAddress = new Map<string, Record<string, unknown>>();
+
+  try {
+    const data = await market.get<Record<string, unknown>>(
+      `${base}/networks/solana/tokens/multi/${addresses.join(",")}`,
+      headers,
+      true,
+    );
+    for (const item of (data?.data as Array<Record<string, unknown>> | undefined) || []) {
+      const attrs = (item?.attributes as Record<string, unknown> | undefined) || {};
+      if (typeof attrs.address === "string") {
+        byAddress.set(attrs.address, attrs);
+      }
+    }
+  } catch {
+    // Fall back to cached universe data if upstream throttles
+  }
+
+  const stocks = entries.map(([symbol, info]) => {
+    const a = byAddress.get(info.address);
+    const cached = market.universeData.get(info.address);
+    const pct = (a?.price_change_percentage as Record<string, unknown> | undefined) || {};
+    const priceUsd =
+      (a ? asNumber(a.price_usd) : null) ??
+      cached?.price_usd ??
+      market.universePrices.get(info.address) ??
+      null;
+    if (priceUsd !== null) market.universePrices.set(info.address, priceUsd);
+    return {
+      symbol,
+      name: info.name,
+      address: info.address,
+      price_usd: priceUsd,
+      price_change_24h_pct:
+        (a ? asNumber(pct.h24) : null) ?? cached?.price_change_24h_pct ?? null,
+      liquidity_usd:
+        (a ? asNumber(a.total_reserve_in_usd) : null) ?? cached?.liquidity_usd ?? null,
+      market_cap_usd: a ? asNumber(a.market_cap_usd) ?? asNumber(a.fdv_usd) : null,
+      gt_score: (a ? asNumber(a.gt_score) : null) ?? cached?.gt_score ?? null,
+      data_source: source,
+    };
+  });
+
+  return jsonResponse({
+    stocks,
+    count: stocks.length,
+    updated_at: Date.now() / 1000,
+    attribution: ATTRIBUTION,
+  });
+}
+
 async function handleCheck(req: Request): Promise<Response> {
   const body = await parseJsonBody(req);
   const text = extractCheckText(body);
   const rules = body.rules && typeof body.rules === "object" && !Array.isArray(body.rules)
     ? (body.rules as Record<string, unknown>)
     : {};
-  const address = extractAddress(text);
-  if (!address) throw new HttpError(422, "No Solana address found");
+  const address = await market.resolveTokenAddress(text);
+  if (!address) throw new HttpError(422, "No Solana token found. Paste a contract address, post link, or token name.");
   assertValidPubkey(address);
 
   try {
-    const [tokenRes, authRes, pickRes] = await Promise.allSettled([
+    const [tokenRes, authRes, solPriceRes] = await Promise.allSettled([
       market.token(address),
       mintAuthorities(address),
-      market.counterPick(address, Boolean(rules.prefer_tokenized_stocks)),
+      market.prices([SOL]),
     ]);
 
     if (tokenRes.status === "rejected") {
@@ -1452,19 +2629,31 @@ async function handleCheck(req: Request): Promise<Response> {
     const token = tokenRes.value;
     if (authRes.status === "fulfilled") {
       const [mintAuth, freezeAuth] = authRes.value;
-      if (mintAuth !== null) token.mint_authority_active = mintAuth;
-      if (freezeAuth !== null) token.freeze_authority_active = freezeAuth;
-      if (mintAuth !== null || freezeAuth !== null) {
-        token.data_source.push("Solana mainnet RPC getAccountInfo");
-      }
+      if (token.mint_authority_active === null && mintAuth !== null) token.mint_authority_active = mintAuth;
+      if (token.freeze_authority_active === null && freezeAuth !== null) token.freeze_authority_active = freezeAuth;
     }
 
-    const pick = pickRes.status === "fulfilled" ? pickRes.value : null;
+    const solPriceUsd =
+      (solPriceRes.status === "fulfilled" ? solPriceRes.value[SOL] : null) ??
+      market.universePrices.get(SOL) ??
+      null;
+
     const missing = (
       ["gt_score", "top_10_holder_pct", "liquidity_usd", "mint_authority_active", "freeze_authority_active"] as const
     ).filter((k) => token[k] === null || token[k] === undefined);
 
     const risk = evaluateRisk(token, rules);
+    const pick =
+      risk.verdict === "SAFE"
+        ? null
+        : await market
+            .counterPick(
+              address,
+              Boolean(rules.prefer_tokenized_stocks),
+              token.price_usd,
+              token.market_cap_usd ?? token.fdv_usd,
+            )
+            .catch(() => null);
     const roastText = await generateRoast(risk, pick, token);
 
     let existing: ReturnType<typeof formatMirror> | null = null;
@@ -1493,7 +2682,12 @@ async function handleCheck(req: Request): Promise<Response> {
     return jsonResponse({
       token,
       verdict: risk.verdict,
+      safety_score: risk.safety_score,
+      asset_class: risk.asset_class,
+      sol_price_usd: solPriceUsd,
       flags: risk.flags,
+      risk_breakdown: risk.risk_breakdown,
+      grading_summary: risk.grading_summary,
       counter_pick: pick,
       roast: roastText,
       mirror,
@@ -1618,6 +2812,8 @@ async function handleTradeBuild(req: Request): Promise<Response> {
   const address = typeof body.address === "string" ? body.address.trim() : "";
   const solAmount = body.sol_amount === undefined ? 0.05 : Number(body.sol_amount);
   const decision = typeof body.decision === "string" ? body.decision : "";
+  const recommendedAddress =
+    typeof body.recommended_address === "string" ? body.recommended_address.trim() : "";
 
   assertValidPubkey(wallet);
   assertValidPubkey(address);
@@ -1627,12 +2823,26 @@ async function handleTradeBuild(req: Request): Promise<Response> {
   if (decision !== "follow" && decision !== "override") {
     throw new HttpError(422, "decision must be 'follow' or 'override'");
   }
+  if (recommendedAddress) {
+    assertValidPubkey(recommendedAddress);
+  }
 
   const t0 = performance.now();
+  const trackRecommendation =
+    decision === "override" && recommendedAddress.length > 0 && recommendedAddress !== address;
+  const priceTargets = trackRecommendation ? [SOL, address, recommendedAddress] : [SOL, address];
   let token: TokenData;
+  let recToken: TokenData | null = null;
   let quotes: Record<string, number | null>;
   try {
-    [token, quotes] = await Promise.all([market.token(address), market.prices([SOL, address])]);
+    const [tokenRes, quotesRes, recRes] = await Promise.all([
+      market.token(address),
+      market.prices(priceTargets),
+      trackRecommendation ? market.token(recommendedAddress).catch(() => null) : Promise.resolve(null),
+    ]);
+    token = tokenRes;
+    quotes = quotesRes;
+    recToken = recRes;
   } catch (err) {
     const errName = err instanceof Error ? err.name : "Error";
     throw new HttpError(502, `Trade quote or build unavailable: ${errName}`);
@@ -1670,6 +2880,14 @@ async function handleTradeBuild(req: Request): Promise<Response> {
   const costUsd = (lamports / 1e9) * solPrice;
   const messageHash = await sha256Hex(tx.serializeMessage());
 
+  const recPrice = trackRecommendation ? quotes[recommendedAddress] ?? recToken?.price_usd ?? null : null;
+  const saveRec = Boolean(trackRecommendation && recPrice && recPrice > 0);
+  const recSymbol = saveRec
+    ? (recToken?.symbol ||
+        Object.entries(TOKENIZED_STOCKS).find(([, s]) => s.address === recommendedAddress)?.[0] ||
+        recommendedAddress.slice(0, 6))
+    : null;
+
   const sb = getSupabase();
   const pendingRow: PendingRow = {
     message_hash: messageHash,
@@ -1680,6 +2898,9 @@ async function handleTradeBuild(req: Request): Promise<Response> {
     cost_usd: costUsd,
     decision,
     created_at: Date.now() / 1000,
+    rec_address: saveRec ? recommendedAddress : null,
+    rec_symbol: recSymbol,
+    rec_price_usd: saveRec ? recPrice : null,
   };
   const { error: insertErr } = await sb.from("ray_pending").upsert(pendingRow, { onConflict: "message_hash" });
   if (insertErr) {
@@ -1740,7 +2961,7 @@ async function handleTradeConfirm(req: Request): Promise<Response> {
   const sb = getSupabase();
   const { data: row, error: lookupErr } = await sb
     .from("ray_pending")
-    .select("message_hash, wallet, mint, address, amount, cost_usd, decision, created_at")
+    .select("message_hash, wallet, mint, address, amount, cost_usd, decision, created_at, rec_address, rec_symbol, rec_price_usd")
     .eq("message_hash", digest)
     .maybeSingle();
 
@@ -1759,6 +2980,9 @@ async function handleTradeConfirm(req: Request): Promise<Response> {
     cost_usd: pendingRow.cost_usd,
     decision: pendingRow.decision,
     created_at: pendingRow.created_at,
+    rec_address: pendingRow.rec_address ?? null,
+    rec_symbol: pendingRow.rec_symbol ?? null,
+    rec_price_usd: pendingRow.rec_price_usd ?? null,
   };
   const { error: tradeErr } = await sb
     .from("ray_trades")
@@ -1807,15 +3031,26 @@ async function handleScoreboard(url: URL): Promise<Response> {
   const sb = getSupabase();
   const { data: rowsData, error: rowsErr } = await sb
     .from("ray_trades")
-    .select("mint, address, amount, cost_usd, decision, signature")
+    .select("mint, address, amount, cost_usd, decision, signature, created_at, rec_address, rec_symbol, rec_price_usd")
     .eq("wallet", wallet);
   if (rowsErr) throw new HttpError(502, "Scoreboard data unavailable");
 
-  const rows = (rowsData || []) as Array<Pick<TradeRow, "mint" | "address" | "amount" | "cost_usd" | "decision" | "signature">>;
-  const uniqueAddresses = Array.from(new Set(rows.map((r) => r.address)));
+  const rows = (rowsData || []) as Array<
+    Pick<
+      TradeRow,
+      "mint" | "address" | "amount" | "cost_usd" | "decision" | "signature" | "created_at" | "rec_address" | "rec_symbol" | "rec_price_usd"
+    >
+  >;
+  const uniqueAddresses = Array.from(
+    new Set(rows.flatMap((r) => (r.rec_address ? [r.address, r.rec_address] : [r.address]))),
+  );
   let quotes: Record<string, number | null> = {};
   try {
-    quotes = await market.prices(uniqueAddresses);
+    for (let i = 0; i < uniqueAddresses.length; i += 30) {
+      const chunk = uniqueAddresses.slice(i, i + 30);
+      const chunkQuotes = await market.prices(chunk);
+      Object.assign(quotes, chunkQuotes);
+    }
   } catch {
     throw new HttpError(502, "Scoreboard data unavailable");
   }
@@ -1873,6 +3108,39 @@ async function handleScoreboard(url: URL): Promise<Response> {
     };
   });
 
+  const recommendations = rows
+    .filter(
+      (r) =>
+        r.decision === "override" &&
+        typeof r.rec_address === "string" &&
+        r.rec_address.length > 0 &&
+        typeof r.rec_symbol === "string" &&
+        r.rec_symbol.length > 0 &&
+        typeof r.rec_price_usd === "number" &&
+        r.rec_price_usd > 0,
+    )
+    .map((r) => {
+      const entryPrice = Number(r.rec_price_usd);
+      const currentPrice = quotes[r.rec_address as string] ?? null;
+      const costUsd = Number(r.cost_usd);
+      const hypotheticalAmount = costUsd / entryPrice;
+      const pnlUsd = currentPrice !== null ? hypotheticalAmount * currentPrice - costUsd : null;
+      const roiPct = costUsd && pnlUsd !== null ? (pnlUsd / costUsd) * 100.0 : null;
+      return {
+        signature: r.signature,
+        override_address: r.address,
+        rec_address: r.rec_address as string,
+        rec_symbol: r.rec_symbol as string,
+        entry_price_usd: entryPrice,
+        current_price_usd: currentPrice,
+        cost_usd: costUsd,
+        hypothetical_amount: hypotheticalAmount,
+        pnl_usd: pnlUsd,
+        roi_pct: roiPct,
+        created_at: r.created_at,
+      };
+    });
+
   const totals: Record<
     "you" | "ray",
     { pnl_usd: number | null; roi_pct: number | null; cost_usd: number; trade_count: number }
@@ -1881,39 +3149,65 @@ async function handleScoreboard(url: URL): Promise<Response> {
     ray: { pnl_usd: null, roi_pct: null, cost_usd: 0, trade_count: 0 },
   };
 
-  for (const [decision, label] of [
-    ["override", "you"],
-    ["follow", "ray"],
-  ] as const) {
-    const relevant = rows.filter((r) => r.decision === decision);
-    if (relevant.length === 0) {
-      totals[label] = { pnl_usd: null, roi_pct: null, cost_usd: 0.0, trade_count: 0 };
-      continue;
-    }
-    const valid = relevant.every(
+  // Compute "you" from actual override trades
+  const overrideRows = rows.filter((r) => r.decision === "override");
+  if (overrideRows.length > 0) {
+    const validYou = overrideRows.every(
       (r) =>
         holdings.some((h) => h.mint === r.mint && h.pnl_usd !== null) &&
         quotes[r.address] !== null &&
         quotes[r.address] !== undefined,
     );
-    const cost = relevant.reduce((sum, r) => sum + Number(r.cost_usd), 0);
-    const pnl = valid
-      ? relevant.reduce((sum, r) => sum + Number(r.amount) * (quotes[r.address] as number) - Number(r.cost_usd), 0)
+    const youCost = overrideRows.reduce((sum, r) => sum + Number(r.cost_usd), 0);
+    const youPnl = validYou
+      ? overrideRows.reduce((sum, r) => sum + Number(r.amount) * (quotes[r.address] as number) - Number(r.cost_usd), 0)
       : null;
-    totals[label] = {
-      pnl_usd: pnl,
-      roi_pct: cost && pnl !== null ? (pnl / cost) * 100.0 : null,
-      cost_usd: cost,
-      trade_count: relevant.length,
+    totals.you = {
+      pnl_usd: youPnl,
+      roi_pct: youCost && youPnl !== null ? (youPnl / youCost) * 100.0 : null,
+      cost_usd: youCost,
+      trade_count: overrideRows.length,
+    };
+  }
+
+  // Compute "ray" from both followed trades and Ray Recommendations on overrides
+  const followRows = rows.filter((r) => r.decision === "follow");
+  const rayTradeCount = followRows.length + recommendations.length;
+  if (rayTradeCount > 0) {
+    const validFollows = followRows.every(
+      (r) =>
+        holdings.some((h) => h.mint === r.mint && h.pnl_usd !== null) &&
+        quotes[r.address] !== null &&
+        quotes[r.address] !== undefined,
+    );
+    const validRecs = recommendations.every((rec) => rec.pnl_usd !== null);
+    const rayCost =
+      followRows.reduce((sum, r) => sum + Number(r.cost_usd), 0) +
+      recommendations.reduce((sum, rec) => sum + rec.cost_usd, 0);
+    let rayPnl: number | null = null;
+    if (validFollows && validRecs) {
+      const followPnl = followRows.reduce(
+        (sum, r) => sum + Number(r.amount) * (quotes[r.address] as number) - Number(r.cost_usd),
+        0,
+      );
+      const recPnl = recommendations.reduce((sum, rec) => sum + (rec.pnl_usd as number), 0);
+      rayPnl = followPnl + recPnl;
+    }
+    totals.ray = {
+      pnl_usd: rayPnl,
+      roi_pct: rayCost && rayPnl !== null ? (rayPnl / rayCost) * 100.0 : null,
+      cost_usd: rayCost,
+      trade_count: rayTradeCount,
     };
   }
 
   return jsonResponse({
     wallet,
     holdings,
+    recommendations,
     you: totals.you,
     ray: totals.ray,
-    note: "PnL is unavailable if recorded units were transferred or mixed; follow/override decisions are shown per trade.",
+    note: "PnL is unavailable if recorded units were transferred or mixed; Ray Recommendations track overrides when a recommendation existed.",
     label: LABEL,
     attribution: ATTRIBUTION,
   });
@@ -1949,6 +3243,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     if (method === "GET" && path === "/health") return await handleHealth();
     if (method === "GET" && path === "/universe") return await handleUniverse(url);
+    if (method === "GET" && path === "/stocks") return await handleStocks();
     if (method === "GET" && path === "/demo/scenarios") return await handleDemoScenarios();
     if (method === "GET" && path === "/mirrors") return await handleMirrors();
     if (method === "POST" && path === "/mirrors/resolve") return await handleResolveMirror(req);

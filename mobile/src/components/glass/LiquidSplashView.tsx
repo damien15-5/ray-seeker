@@ -3,26 +3,14 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Image,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, {
-  Circle,
-  Defs,
-  Ellipse,
-  G,
-  Line,
-  LinearGradient as SvgLinearGradient,
-  Path,
-  RadialGradient,
-  Stop,
-} from 'react-native-svg';
 import { tabularStyle, useGlassTheme } from '../../theme/glassTheme';
-import { AmbientBackground } from './AmbientBackground';
 import { GlassCard } from './GlassCard';
 import { GlassButton } from './GlassButton';
 
@@ -36,19 +24,25 @@ export interface LiquidSplashViewProps {
   onFinish: () => void;
 }
 
-const ENTRANCE_MS = 260;
+const ENTRANCE_MS = 320;
 const RETURN_HOLD_MS = 650;
-const EXIT_MS = 340;
+const EXIT_MS = 300;
+const PRISM_ART = require('../../../assets/icon.png');
 
 function shortWallet(addr: string): string {
   if (!addr || addr.length <= 10) return addr;
   return `${addr.slice(0, 4)}…${addr.slice(-4)}`;
 }
 
+const CAPABILITIES = [
+  { icon: 'shield-checkmark-outline' as const, label: 'CoinGecko Onchain' },
+  { icon: 'flash-outline' as const, label: 'Instant X-Ray' },
+  { icon: 'layers-outline' as const, label: 'Devnet Mirror' },
+] as const;
+
 /**
- * Apple iOS 26 Daylight/Midnight Silk Liquid Glass launch splash & MWA wallet login screen.
- * Returning users smoothly transition into the live app after warm-up; unconnected users
- * sign in via Solana Mobile Wallet Adapter right from the splash or choose Explore.
+ * Clean dark-obsidian / frosted-glass launch screen & MWA wallet login gate
+ * anchored by Ray's 3D crystal prism artwork and high-contrast glass dock.
  */
 export function LiquidSplashView({
   visible,
@@ -68,13 +62,11 @@ export function LiquidSplashView({
 
   const overlayOpacity = useRef(new Animated.Value(1)).current;
   const overlayScale = useRef(new Animated.Value(1)).current;
-  const emblemOpacity = useRef(new Animated.Value(0.15)).current;
-  const emblemScale = useRef(new Animated.Value(0.92)).current;
-  const wordmarkOpacity = useRef(new Animated.Value(0)).current;
-  const wordmarkTranslateY = useRef(new Animated.Value(8)).current;
-  const rayGlowOpacity = useRef(new Animated.Value(0.4)).current;
-  const loginOpacity = useRef(new Animated.Value(0)).current;
-  const loginTranslateY = useRef(new Animated.Value(14)).current;
+  const heroOpacity = useRef(new Animated.Value(0)).current;
+  const heroTranslateY = useRef(new Animated.Value(12)).current;
+  const dockOpacity = useRef(new Animated.Value(0)).current;
+  const dockTranslateY = useRef(new Animated.Value(18)).current;
+  const auraPulse = useRef(new Animated.Value(0)).current;
 
   const exitStartedRef = useRef(false);
   const onFinishRef = useRef(onFinish);
@@ -103,7 +95,7 @@ export function LiquidSplashView({
         }
         Animated.parallel([
           Animated.timing(overlayScale, {
-            toValue: 1.06,
+            toValue: 1.04,
             duration: EXIT_MS,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
@@ -131,7 +123,6 @@ export function LiquidSplashView({
     [overlayOpacity, overlayScale, reduceMotion],
   );
 
-  // Initial entrance animation
   useEffect(() => {
     if (!visible) return undefined;
     let cancelled = false;
@@ -141,58 +132,36 @@ export function LiquidSplashView({
 
     overlayOpacity.setValue(1);
     overlayScale.setValue(1);
-    emblemOpacity.setValue(0.15);
-    emblemScale.setValue(0.92);
-    wordmarkOpacity.setValue(0);
-    wordmarkTranslateY.setValue(8);
-    rayGlowOpacity.setValue(0.4);
-    loginOpacity.setValue(0);
-    loginTranslateY.setValue(14);
+    heroOpacity.setValue(0);
+    heroTranslateY.setValue(12);
+    dockOpacity.setValue(0);
+    dockTranslateY.setValue(18);
+    auraPulse.setValue(0);
+
+    let auraLoop: Animated.CompositeAnimation | null = null;
 
     AccessibilityInfo.isReduceMotionEnabled()
       .then((reduced) => {
         if (cancelled) return;
         setReduceMotion(Boolean(reduced));
         if (reduced) {
-          emblemOpacity.setValue(1);
-          emblemScale.setValue(1);
-          wordmarkOpacity.setValue(1);
-          wordmarkTranslateY.setValue(0);
-          rayGlowOpacity.setValue(1);
+          heroOpacity.setValue(1);
+          heroTranslateY.setValue(0);
           setEntranceDone(true);
           return;
         }
+
         Animated.parallel([
-          Animated.timing(emblemOpacity, {
+          Animated.timing(heroOpacity, {
             toValue: 1,
             duration: ENTRANCE_MS,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
-          Animated.timing(emblemScale, {
-            toValue: 1,
-            duration: ENTRANCE_MS,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(wordmarkOpacity, {
-            toValue: 1,
-            duration: ENTRANCE_MS,
-            delay: 60,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(wordmarkTranslateY, {
+          Animated.timing(heroTranslateY, {
             toValue: 0,
             duration: ENTRANCE_MS,
-            delay: 60,
             easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.timing(rayGlowOpacity, {
-            toValue: 1,
-            duration: ENTRANCE_MS + 180,
-            easing: Easing.inOut(Easing.sin),
             useNativeDriver: true,
           }),
         ]).start(({ finished }) => {
@@ -200,6 +169,24 @@ export function LiquidSplashView({
             setEntranceDone(true);
           }
         });
+
+        auraLoop = Animated.loop(
+          Animated.sequence([
+            Animated.timing(auraPulse, {
+              toValue: 1,
+              duration: 1800,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+            Animated.timing(auraPulse, {
+              toValue: 0,
+              duration: 1800,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+          ]),
+        );
+        auraLoop.start();
       })
       .catch(() => {
         if (!cancelled) setEntranceDone(true);
@@ -207,21 +194,19 @@ export function LiquidSplashView({
 
     return () => {
       cancelled = true;
+      auraLoop?.stop();
     };
   }, [
     visible,
     overlayOpacity,
     overlayScale,
-    emblemOpacity,
-    emblemScale,
-    wordmarkOpacity,
-    wordmarkTranslateY,
-    rayGlowOpacity,
-    loginOpacity,
-    loginTranslateY,
+    heroOpacity,
+    heroTranslateY,
+    dockOpacity,
+    dockTranslateY,
+    auraPulse,
   ]);
 
-  // Decide login gate vs smooth auto-exit once wallet state is hydrated
   useEffect(() => {
     if (!visible || !entranceDone || !walletHydrated) return undefined;
 
@@ -232,19 +217,18 @@ export function LiquidSplashView({
       return () => clearTimeout(timer);
     }
 
-    // Show MWA login glass card cleanly
     if (reduceMotion) {
-      loginOpacity.setValue(1);
-      loginTranslateY.setValue(0);
+      dockOpacity.setValue(1);
+      dockTranslateY.setValue(0);
     } else {
       Animated.parallel([
-        Animated.timing(loginOpacity, {
+        Animated.timing(dockOpacity, {
           toValue: 1,
           duration: 280,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
-        Animated.timing(loginTranslateY, {
+        Animated.timing(dockTranslateY, {
           toValue: 0,
           duration: 280,
           easing: Easing.out(Easing.cubic),
@@ -259,8 +243,8 @@ export function LiquidSplashView({
     walletHydrated,
     wallet,
     reduceMotion,
-    loginOpacity,
-    loginTranslateY,
+    dockOpacity,
+    dockTranslateY,
     triggerExit,
   ]);
 
@@ -268,19 +252,31 @@ export function LiquidSplashView({
     return null;
   }
 
-  const veilColors = isDark
-    ? (['rgba(5, 8, 20, 0.36)', 'rgba(9, 17, 36, 0.18)', 'rgba(6, 19, 26, 0.44)'] as const)
-    : (['rgba(255, 255, 255, 0.42)', 'rgba(237, 243, 255, 0.18)', 'rgba(235, 247, 244, 0.46)'] as const);
+  const auraScale = auraPulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1.08],
+  });
+  const auraOpacity = auraPulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.45, 0.85],
+  });
 
-  const haloColors = isDark
-    ? (['rgba(56, 189, 248, 0.24)', 'rgba(124, 58, 237, 0.16)', 'rgba(16, 185, 129, 0.0)'] as const)
-    : (['rgba(96, 165, 250, 0.28)', 'rgba(167, 139, 250, 0.18)', 'rgba(52, 211, 153, 0.0)'] as const);
+  const bgGradient = isDark
+    ? (['#050814', '#081022', '#07141F'] as const)
+    : (['#EDF3FF', '#E3ECFD', '#EBF7F4'] as const);
+  const auraColors = isDark
+    ? (['rgba(56, 189, 248, 0.30)', 'rgba(129, 140, 248, 0.22)', 'rgba(52, 211, 153, 0.0)'] as const)
+    : (['rgba(56, 189, 248, 0.34)', 'rgba(167, 139, 250, 0.26)', 'rgba(52, 211, 153, 0.0)'] as const);
+  const capTextColor = isDark ? '#E2E8F0' : '#1E293B';
+  const capIconColor = isDark ? '#7DD3FC' : '#0284C7';
+  const capBgColor = isDark ? 'rgba(15, 23, 42, 0.56)' : 'rgba(255, 255, 255, 0.72)';
+  const capBorderColor = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(15, 23, 42, 0.10)';
 
   return (
     <Animated.View
       pointerEvents={isExiting ? 'none' : 'auto'}
       accessibilityViewIsModal
-      accessibilityLabel="Ray CoinGecko Reality Check wallet login"
+      accessibilityLabel="Ray Solana smart-contract wallet login"
       style={[
         styles.overlay,
         {
@@ -289,269 +285,113 @@ export function LiquidSplashView({
         },
       ]}
     >
-      <AmbientBackground style={StyleSheet.absoluteFill}>
-        <BlurView
-          intensity={isDark ? 42 : 48}
-          tint={theme.blurTint}
-          style={StyleSheet.absoluteFill}
-        />
-
-        <LinearGradient
+      <LinearGradient
+        colors={bgGradient}
+        start={{ x: 0.15, y: 0 }}
+        end={{ x: 0.85, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      >
+        {/* Subtle top atmospheric light */}
+        <Animated.View
           pointerEvents="none"
-          colors={veilColors}
-          start={{ x: 0.1, y: 0 }}
-          end={{ x: 0.9, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
+          style={[
+            styles.topGlowWrap,
+            { opacity: auraOpacity, transform: [{ scale: auraScale }] },
+          ]}
+        >
+          <LinearGradient
+            colors={auraColors}
+            start={{ x: 0.2, y: 0.1 }}
+            end={{ x: 0.8, y: 0.9 }}
+            style={styles.topGlowDisc}
+          />
+        </Animated.View>
 
         <View style={styles.stage}>
-          <View style={styles.heroCenter}>
-            <Animated.View
-              style={[
-                styles.emblemStack,
-                {
-                  opacity: emblemOpacity,
-                  transform: [{ scale: emblemScale }],
-                },
+          {/* Centered Crisp 3D Prism Hero */}
+          <Animated.View
+            style={[
+              styles.heroCenter,
+              {
+                opacity: heroOpacity,
+                transform: [{ translateY: heroTranslateY }],
+              },
+            ]}
+          >
+            <LinearGradient
+              colors={[
+                'rgba(255, 255, 255, 0.42)',
+                'rgba(125, 211, 252, 0.22)',
+                'rgba(255, 255, 255, 0.10)',
               ]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.prismRim}
             >
-              <Animated.View pointerEvents="none" style={[styles.haloWrap, { opacity: rayGlowOpacity }]}>
-                <LinearGradient
-                  colors={haloColors}
-                  start={{ x: 0.15, y: 0.85 }}
-                  end={{ x: 0.85, y: 0.15 }}
-                  style={styles.haloDisc}
+              <View style={styles.prismFrame}>
+                <Image
+                  source={PRISM_ART}
+                  style={styles.prismImage}
+                  resizeMode="cover"
+                  accessibilityLabel="Ray crystal prism emblem"
                 />
-              </Animated.View>
-
-              <View
-                style={[
-                  styles.medallionShadow,
-                  {
-                    shadowColor: theme.shadowColor,
-                    shadowOpacity: isDark ? 0.5 : 0.16,
-                  },
-                ]}
-              >
-                <LinearGradient
-                  colors={theme.rimGradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.medallionRim}
-                >
-                  <View
-                    style={[
-                      styles.medallionShell,
-                      { backgroundColor: theme.glassBgStrong },
-                    ]}
-                  >
-                    <BlurView
-                      intensity={Math.min(92, theme.blurIntensity + 14)}
-                      tint={theme.blurTint}
-                      style={styles.medallionBlur}
-                    >
-                      <LinearGradient
-                        pointerEvents="none"
-                        colors={theme.sheenGradient}
-                        start={{ x: 0.5, y: 0 }}
-                        end={{ x: 0.5, y: 1 }}
-                        style={styles.medallionSheen}
-                      />
-
-                      <Svg width={96} height={96} viewBox="0 0 140 140">
-                        <Defs>
-                          <SvgLinearGradient id="prismBodyGrad" x1="12%" y1="10%" x2="88%" y2="92%">
-                            <Stop
-                              offset="0%"
-                              stopColor={isDark ? '#E0F2FE' : '#FFFFFF'}
-                              stopOpacity={isDark ? 0.42 : 0.78}
-                            />
-                            <Stop
-                              offset="48%"
-                              stopColor={isDark ? '#7DD3FC' : '#BAE6FD'}
-                              stopOpacity={isDark ? 0.22 : 0.45}
-                            />
-                            <Stop
-                              offset="100%"
-                              stopColor={isDark ? '#A78BFA' : '#C4B5FD'}
-                              stopOpacity={isDark ? 0.34 : 0.52}
-                            />
-                          </SvgLinearGradient>
-
-                          <SvgLinearGradient id="prismDepthGrad" x1="0%" y1="15%" x2="100%" y2="85%">
-                            <Stop
-                              offset="0%"
-                              stopColor={isDark ? '#38BDF8' : '#60A5FA'}
-                              stopOpacity={isDark ? 0.35 : 0.4}
-                            />
-                            <Stop
-                              offset="55%"
-                              stopColor={isDark ? '#818CF8' : '#A78BFA'}
-                              stopOpacity={isDark ? 0.32 : 0.36}
-                            />
-                            <Stop
-                              offset="100%"
-                              stopColor={isDark ? '#34D399' : '#6EE7B7'}
-                              stopOpacity={isDark ? 0.38 : 0.42}
-                            />
-                          </SvgLinearGradient>
-
-                          <SvgLinearGradient id="prismRimSpectrum" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.95} />
-                            <Stop offset="32%" stopColor="#7DD3FC" stopOpacity={0.85} />
-                            <Stop offset="66%" stopColor="#C4B5FD" stopOpacity={0.8} />
-                            <Stop offset="100%" stopColor="#6EE7B7" stopOpacity={0.9} />
-                          </SvgLinearGradient>
-
-                          <SvgLinearGradient id="rayBeamGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                            <Stop offset="0%" stopColor="#34D399" stopOpacity={0.0} />
-                            <Stop offset="28%" stopColor="#60A5FA" stopOpacity={0.62} />
-                            <Stop offset="62%" stopColor="#FFFFFF" stopOpacity={0.95} />
-                            <Stop offset="85%" stopColor="#A5F3FC" stopOpacity={0.75} />
-                            <Stop offset="100%" stopColor="#C4B5FD" stopOpacity={0.0} />
-                          </SvgLinearGradient>
-
-                          <SvgLinearGradient id="dispersionFanGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-                            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.88} />
-                            <Stop offset="40%" stopColor="#7DD3FC" stopOpacity={0.48} />
-                            <Stop offset="75%" stopColor="#A78BFA" stopOpacity={0.28} />
-                            <Stop offset="100%" stopColor="#34D399" stopOpacity={0.0} />
-                          </SvgLinearGradient>
-
-                          <RadialGradient id="causticFlare" cx="50%" cy="50%" rx="50%" ry="50%">
-                            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={1} />
-                            <Stop offset="32%" stopColor="#BAE6FD" stopOpacity={0.82} />
-                            <Stop offset="68%" stopColor="#A78BFA" stopOpacity={0.26} />
-                            <Stop offset="100%" stopColor="#38BDF8" stopOpacity={0} />
-                          </RadialGradient>
-
-                          <RadialGradient id="floorCaustic" cx="50%" cy="50%" rx="50%" ry="50%">
-                            <Stop
-                              offset="0%"
-                              stopColor={isDark ? '#38BDF8' : '#60A5FA'}
-                              stopOpacity={isDark ? 0.34 : 0.28}
-                            />
-                            <Stop
-                              offset="55%"
-                              stopColor="#34D399"
-                              stopOpacity={isDark ? 0.16 : 0.14}
-                            />
-                            <Stop offset="100%" stopColor="#38BDF8" stopOpacity={0} />
-                          </RadialGradient>
-                        </Defs>
-
-                        <Ellipse cx="72" cy="119" rx="44" ry="8" fill="url(#floorCaustic)" />
-
-                        <G>
-                          <Line
-                            x1="6"
-                            y1="108"
-                            x2="134"
-                            y2="40"
-                            stroke="url(#rayBeamGrad)"
-                            strokeWidth="7"
-                            strokeLinecap="round"
-                          />
-                          <Path
-                            d="M 88 64 L 136 28 L 136 52 Z"
-                            fill="url(#dispersionFanGrad)"
-                            opacity={0.78}
-                          />
-                        </G>
-
-                        <Path
-                          d="M 65 26 Q 73 14 81 26 L 120 96 Q 127 110 112 111 L 34 111 Q 19 110 26 96 Z"
-                          fill="url(#prismDepthGrad)"
-                          stroke="url(#prismRimSpectrum)"
-                          strokeOpacity={0.45}
-                          strokeWidth={1.2}
-                        />
-
-                        <Path
-                          d="M 62 23 Q 70 11 78 23 L 116 93 Q 123 107 108 107 L 30 107 Q 15 107 22 93 Z"
-                          fill="url(#prismBodyGrad)"
-                          stroke="url(#prismRimSpectrum)"
-                          strokeWidth={2}
-                        />
-
-                        <Path
-                          d="M 65 44 Q 69 37 73 44 L 94 83 Q 98 90 90 90 L 48 90 Q 40 90 44 83 Z"
-                          fill={isDark ? 'rgba(6, 14, 30, 0.36)' : 'rgba(255, 255, 255, 0.32)'}
-                          stroke="url(#prismRimSpectrum)"
-                          strokeOpacity={0.82}
-                          strokeWidth={1.6}
-                        />
-
-                        <Path
-                          d="M 27 91 L 63 26 Q 69 16 75 24"
-                          fill="none"
-                          stroke="#FFFFFF"
-                          strokeOpacity={0.85}
-                          strokeWidth={1.6}
-                          strokeLinecap="round"
-                        />
-
-                        <Circle cx="91" cy="63" r="15" fill="url(#causticFlare)" />
-                        <Circle cx="91" cy="63" r="3.2" fill="#FFFFFF" opacity={0.96} />
-                      </Svg>
-                    </BlurView>
-                  </View>
-                </LinearGradient>
               </View>
-            </Animated.View>
+            </LinearGradient>
 
-            <Animated.View
-              style={[
-                styles.copyBlock,
-                {
-                  opacity: wordmarkOpacity,
-                  transform: [{ translateY: wordmarkTranslateY }],
-                },
-              ]}
-            >
+            <View style={styles.titleBlock}>
               <View style={styles.wordmarkRow}>
                 <Text style={[styles.wordmark, { color: theme.ink }]}>Ray</Text>
                 <View style={[styles.liveBeacon, { backgroundColor: theme.safe }]} />
               </View>
-              <Text style={[styles.caption, { color: theme.inkSecondary }]}>
-                CoinGecko Reality Check
+              <Text style={[styles.tagline, { color: theme.inkSecondary }]}>
+                Solana Reality Check · CoinGecko Powered
               </Text>
+            </View>
 
-              {wallet ? (
+            {/* Clean 3-pill capability strip */}
+            <View style={styles.pillsRow}>
+              {CAPABILITIES.map((cap) => (
                 <View
-                  style={[
-                    styles.connectedBadge,
-                    { backgroundColor: theme.safeSoft, borderColor: theme.glassBorder },
-                  ]}
+                  key={cap.label}
+                  style={[styles.capPill, { backgroundColor: capBgColor, borderColor: capBorderColor }]}
                 >
-                  <Ionicons name="checkmark-circle" size={14} color={theme.safe} />
-                  <Text style={[styles.connectedText, tabularStyle, { color: theme.safe }]}>
-                    Connected · {shortWallet(wallet)}
-                  </Text>
+                  <Ionicons name={cap.icon} size={13} color={capIconColor} />
+                  <Text style={[styles.capPillText, { color: capTextColor }]}>{cap.label}</Text>
                 </View>
-              ) : null}
-            </Animated.View>
-          </View>
+              ))}
+            </View>
 
+            {wallet ? (
+              <View
+                style={[
+                  styles.connectedBadge,
+                  {
+                    backgroundColor: theme.safeSoft,
+                    borderColor: theme.glassBorder,
+                  },
+                ]}
+              >
+                <Ionicons name="checkmark-circle" size={15} color={theme.safe} />
+                <Text style={[styles.connectedText, tabularStyle, { color: theme.safe }]}>
+                  Connected · {shortWallet(wallet)}
+                </Text>
+              </View>
+            ) : null}
+          </Animated.View>
+
+          {/* Floating Frosted Auth Dock */}
           {!wallet && walletHydrated ? (
             <Animated.View
               style={[
                 styles.loginDock,
                 {
-                  opacity: loginOpacity,
-                  transform: [{ translateY: loginTranslateY }],
+                  opacity: dockOpacity,
+                  transform: [{ translateY: dockTranslateY }],
                 },
               ]}
             >
-              <GlassCard strong radius={32} padding={18}>
+              <GlassCard strong radius={30} padding={18}>
                 <View style={styles.loginInner}>
-                  <View style={styles.loginStatusRow}>
-                    <Ionicons name="shield-checkmark-outline" size={16} color={theme.safe} />
-                    <Text style={[styles.loginStatusText, { color: theme.inkSecondary }]}>
-                      Live CoinGecko Analyst · Solana Devnet
-                    </Text>
-                  </View>
-
                   <GlassButton
                     title={connecting ? 'Connecting Wallet…' : 'Connect Solana Wallet'}
                     onPress={onConnectWallet}
@@ -561,7 +401,7 @@ export function LiquidSplashView({
                   />
 
                   <GlassButton
-                    title="Explore Live Prices First"
+                    title="Explore Without Wallet"
                     onPress={() => triggerExit(0, onSkipToExplore)}
                     variant="ghost"
                     disabled={connecting}
@@ -572,7 +412,7 @@ export function LiquidSplashView({
             </Animated.View>
           ) : null}
         </View>
-      </AmbientBackground>
+      </LinearGradient>
     </Animated.View>
   );
 }
@@ -582,102 +422,120 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 50,
   },
+  topGlowWrap: {
+    position: 'absolute',
+    top: '18%',
+    alignSelf: 'center',
+    width: 300,
+    height: 300,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topGlowDisc: {
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+  },
   stage: {
     flex: 1,
     justifyContent: 'space-between',
     paddingHorizontal: 22,
-    paddingTop: 56,
+    paddingTop: 64,
     paddingBottom: 34,
   },
   heroCenter: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 20,
   },
-  emblemStack: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  haloWrap: {
-    position: 'absolute',
-    width: 210,
-    height: 210,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  haloDisc: {
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-  },
-  medallionShadow: {
-    borderRadius: 36,
-    shadowOffset: { width: 0, height: 18 },
-    shadowRadius: 34,
-    elevation: 14,
-  },
-  medallionRim: {
+  prismRim: {
+    width: 128,
+    height: 128,
     borderRadius: 36,
     padding: 1.5,
+    shadowColor: '#38BDF8',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.26,
+    shadowRadius: 28,
+    elevation: 14,
   },
-  medallionShell: {
+  prismFrame: {
+    flex: 1,
     borderRadius: 34.5,
     overflow: 'hidden',
+    backgroundColor: '#0F172A',
   },
-  medallionBlur: {
-    width: 122,
-    height: 122,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
+  prismImage: {
+    width: '100%',
+    height: '100%',
   },
-  medallionSheen: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 54,
-    borderTopLeftRadius: 34.5,
-    borderTopRightRadius: 34.5,
-  },
-  copyBlock: {
+  titleBlock: {
     alignItems: 'center',
     gap: 6,
   },
   wordmarkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   wordmark: {
-    fontSize: 40,
+    color: '#F8FAFC',
+    fontSize: 44,
     fontWeight: '800',
     letterSpacing: -1.4,
   },
   liveBeacon: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginTop: 4,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: '#34D399',
+    marginTop: 6,
   },
-  caption: {
-    fontSize: 13.5,
+  tagline: {
+    color: '#CBD5E1',
+    fontSize: 15,
     fontWeight: '600',
-    letterSpacing: 0.4,
+    letterSpacing: -0.1,
+    textAlign: 'center',
   },
-  connectedBadge: {
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  pillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
+  },
+  capPill: {
+    minHeight: 34,
     borderRadius: 999,
     borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: 'rgba(15, 23, 42, 0.56)',
+    paddingHorizontal: 11,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  capPillText: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  connectedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.42)',
+    backgroundColor: 'rgba(16, 185, 129, 0.16)',
   },
   connectedText: {
-    fontSize: 12.5,
+    color: '#6EE7B7',
+    fontSize: 13,
     fontWeight: '700',
   },
   loginDock: {
@@ -686,15 +544,6 @@ const styles = StyleSheet.create({
   loginInner: {
     gap: 10,
   },
-  loginStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginBottom: 2,
-  },
-  loginStatusText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-  },
 });
+
+export default LiquidSplashView;

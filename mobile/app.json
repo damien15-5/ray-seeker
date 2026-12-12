@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#E8F0FE"
+      "backgroundColor": "#070B14"
     },
     "android": {
       "package": "app.ray.seeker",
@@ -20,7 +20,18 @@
       }
     },
     "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Ray to scan QR codes and Solana contract addresses with your camera."
+        }
+      ],
       "./plugins/withRayNativeAndroid"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "adafa625-e8f3-43c4-bd1d-803220186339"
+      }
+    }
   }
 }

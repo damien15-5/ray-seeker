@@ -21,3 +21,9 @@ export type { FloatingGlassDockProps, GlassDockTab } from './FloatingGlassDock';
 
 export { LiquidSplashView } from './LiquidSplashView';
 export type { LiquidSplashViewProps } from './LiquidSplashView';
+
+export { PasteToRayBanner } from './PasteToRayBanner';
+export type { PasteToRayBannerProps } from './PasteToRayBanner';
+
+export { CameraScannerModal } from './CameraScannerModal';
+export type { CameraScannerModalProps } from './CameraScannerModal';

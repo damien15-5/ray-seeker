@@ -32,9 +32,11 @@ from coingecko import (
     RUGME,
     SAFE,
     SOL,
+    TOKENIZED_STOCKS,
     evaluate_risk,
     extract_address,
     market,
+    number,
 )
 from llm_roast import active_llm_provider, roast
 import solana_treasury as treasury
@@ -106,6 +108,7 @@ class TradeRequest(BaseModel):
     address: str
     sol_amount: float = Field(default=0.05, gt=0, le=10)
     decision: str = Field(pattern='^(follow|override)$')
+    recommended_address: str | None = None
 
 
 class ConfirmRequest(BaseModel):
@@ -215,11 +218,55 @@ def mirrors():
     }
 
 
+@app.get('/stocks')
+async def stocks():
+    entries = list(TOKENIZED_STOCKS.items())
+    addresses = [info['address'] for _, info in entries]
+    base, headers, source = market.endpoint()
+    by_address = {}
+    try:
+        data = await market.get(f"{base}/networks/solana/tokens/multi/{','.join(addresses)}", headers)
+        for item in data.get('data') or []:
+            attrs = item.get('attributes') or {}
+            if isinstance(attrs.get('address'), str):
+                by_address[attrs['address']] = attrs
+    except Exception:
+        pass
+    stock_rows = []
+    for symbol, info in entries:
+        addr = info['address']
+        a = by_address.get(addr) or {}
+        cached = market.universe_data.get(addr) or {}
+        pct = a.get('price_change_percentage') or {}
+        price_usd = number(a.get('price_usd')) or cached.get('price_usd') or market.universe_prices.get(addr)
+        if price_usd is not None:
+            market.universe_prices[addr] = price_usd
+        stock_rows.append(
+            {
+                'symbol': symbol,
+                'name': info['name'],
+                'address': addr,
+                'price_usd': price_usd,
+                'price_change_24h_pct': number(pct.get('h24')) if a else cached.get('price_change_24h_pct'),
+                'liquidity_usd': number(a.get('total_reserve_in_usd')) if a else cached.get('liquidity_usd'),
+                'market_cap_usd': (number(a.get('market_cap_usd')) or number(a.get('fdv_usd'))) if a else None,
+                'gt_score': number(a.get('gt_score')) if a else cached.get('gt_score'),
+                'data_source': source,
+            }
+        )
+    return {
+        'stocks': stock_rows,
+        'count': len(stock_rows),
+        'updated_at': time.time(),
+        'attribution': ATTRIBUTION,
+    }
+
+
 @app.post('/mirrors/resolve')
 async def resolve_mirror(req: CheckRequest):
-    address = extract_address(req.text)
+    address = await market.resolve_token_address(req.text)
     if not address:
-        raise HTTPException(422, 'No Solana address found')
+        raise HTTPException(422, 'No Solana token found')
     invalid_address(address)
     t0 = time.monotonic()
     already = treasury.get_mirror(address)
@@ -253,35 +300,48 @@ async def resolve_mirror(req: CheckRequest):
 
 @app.post('/check')
 async def check(req: CheckRequest):
-    address = extract_address(req.text)
+    address = await market.resolve_token_address(req.text)
     if not address:
-        raise HTTPException(422, 'No Solana address found')
+        raise HTTPException(422, 'No Solana token found. Paste a contract address, post link, or token name.')
     invalid_address(address)
     try:
-        token, authorities, pick = await asyncio.gather(
+        token, authorities, sol_quotes = await asyncio.gather(
             market.token(address),
             mint_authorities(address),
-            market.counter_pick(address, bool(req.rules.get('prefer_tokenized_stocks'))),
+            market.prices([SOL]),
             return_exceptions=True,
         )
         if isinstance(token, Exception):
             raise token
         if not isinstance(authorities, Exception):
             mint_auth, freeze_auth = authorities
-            if mint_auth is not None:
+            if token.get('mint_authority_active') is None and mint_auth is not None:
                 token['mint_authority_active'] = mint_auth
-            if freeze_auth is not None:
+            if token.get('freeze_authority_active') is None and freeze_auth is not None:
                 token['freeze_authority_active'] = freeze_auth
-            if mint_auth is not None or freeze_auth is not None:
-                token['data_source'].append('Solana mainnet RPC getAccountInfo')
-        if isinstance(pick, Exception):
-            pick = None
+        sol_price_usd = (
+            sol_quotes.get(SOL)
+            if isinstance(sol_quotes, dict)
+            else market.universe_prices.get(SOL)
+        )
         missing = [
             k
             for k in ('gt_score', 'top_10_holder_pct', 'liquidity_usd', 'mint_authority_active', 'freeze_authority_active')
             if token[k] is None
         ]
         risk = evaluate_risk(token, req.rules)
+        if risk['verdict'] == 'SAFE':
+            pick = None
+        else:
+            try:
+                pick = await market.counter_pick(
+                    address,
+                    bool(req.rules.get('prefer_tokenized_stocks')),
+                    token.get('price_usd'),
+                    token.get('market_cap_usd') or token.get('fdv_usd'),
+                )
+            except Exception:
+                pick = None
         roast_text = await roast(risk, pick, token)
         existing = treasury.get_mirror(address)
         mirror = (
@@ -304,6 +364,7 @@ async def check(req: CheckRequest):
         return {
             'token': token,
             **risk,
+            'sol_price_usd': sol_price_usd,
             'counter_pick': pick,
             'roast': roast_text,
             'mirror': mirror,
@@ -351,9 +412,20 @@ def claim(req: WalletRequest):
 async def build(req: TradeRequest):
     invalid_address(req.wallet)
     invalid_address(req.address)
+    rec_addr = (req.recommended_address or '').strip()
+    if rec_addr:
+        invalid_address(rec_addr)
+    track_rec = req.decision == 'override' and bool(rec_addr) and rec_addr != req.address
     try:
         t0 = time.monotonic()
-        token, quotes = await asyncio.gather(market.token(req.address), market.prices([SOL, req.address]))
+        price_targets = [SOL, req.address, rec_addr] if track_rec else [SOL, req.address]
+        token, quotes = await asyncio.gather(market.token(req.address), market.prices(price_targets))
+        rec_token = None
+        if track_rec:
+            try:
+                rec_token = await market.token(rec_addr)
+            except Exception:
+                rec_token = None
         sol_price, token_price = quotes.get(SOL), quotes.get(req.address)
         if not sol_price or not token_price or sol_price <= 0 or token_price <= 0:
             raise ValueError('Live price unavailable')
@@ -372,9 +444,15 @@ async def build(req: TradeRequest):
         encoded = treasury.build_transaction(req.wallet, entry['mint'], key, blockhash, lamports, units)
         tx = Transaction.from_bytes(base64.b64decode(encoded))
         message_hash = hashlib.sha256(bytes(tx.message)).hexdigest()
+
+        rec_price = (quotes.get(rec_addr) or (rec_token or {}).get('price_usd')) if track_rec else None
+        save_rec = bool(track_rec and rec_price and rec_price > 0)
+        stock_sym = next((sym for sym, info in TOKENIZED_STOCKS.items() if info['address'] == rec_addr), None)
+        rec_symbol = ((rec_token or {}).get('symbol') or stock_sym or rec_addr[:6]) if save_rec else None
+
         con = treasury.db()
         con.execute(
-            'INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO pending (message_hash, wallet, mint, address, amount, cost_usd, decision, created_at, rec_address, rec_symbol, rec_price_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             (
                 message_hash,
                 req.wallet,
@@ -384,6 +462,9 @@ async def build(req: TradeRequest):
                 lamports / 1e9 * sol_price,
                 req.decision,
                 time.time(),
+                rec_addr if save_rec else None,
+                rec_symbol,
+                rec_price if save_rec else None,
             ),
         )
         con.commit()
@@ -431,13 +512,16 @@ async def confirm(req: ConfirmRequest):
         digest = hashlib.sha256(bytes(tx.message)).hexdigest()
         con = treasury.db()
         row = con.execute(
-            'SELECT wallet, mint, address, amount, cost_usd, decision, created_at FROM pending WHERE message_hash=?',
+            'SELECT wallet, mint, address, amount, cost_usd, decision, created_at, rec_address, rec_symbol, rec_price_usd FROM pending WHERE message_hash=?',
             (digest,),
         ).fetchone()
         if not row or row[0] != req.wallet:
             con.close()
             raise HTTPException(404, 'No matching built trade for wallet')
-        con.execute('INSERT OR IGNORE INTO trades VALUES (?, ?, ?, ?, ?, ?, ?, ?)', (req.signature, *row))
+        con.execute(
+            'INSERT OR IGNORE INTO trades (signature, wallet, mint, address, amount, cost_usd, decision, created_at, rec_address, rec_symbol, rec_price_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (req.signature, *row),
+        )
         con.commit()
         con.close()
         return {'signature': req.signature, 'recorded': True}
@@ -467,14 +551,21 @@ async def scoreboard(wallet: str):
             balances[info['mint']] = balances.get(info['mint'], 0.0) + float(info['tokenAmount']['uiAmountString'])
         con = treasury.db()
         rows = con.execute(
-            'SELECT mint,address,amount,cost_usd,decision,signature FROM trades WHERE wallet=?',
+            'SELECT mint,address,amount,cost_usd,decision,signature,created_at,rec_address,rec_symbol,rec_price_usd FROM trades WHERE wallet=?',
             (wallet,),
         ).fetchall()
         con.close()
-        quotes = await market.prices(list(dict.fromkeys(row[1] for row in rows)))
+        unique_addrs = list(
+            dict.fromkeys(
+                addr for row in rows for addr in ((row[1], row[7]) if row[7] else (row[1],))
+            )
+        )
+        quotes = {}
+        for idx in range(0, len(unique_addrs), 30):
+            quotes.update(await market.prices(unique_addrs[idx : idx + 30]))
         # Cost basis allocation is reliable only while all recorded units remain in the wallet.
         groups = {}
-        for mint, address, amount, cost, decision, signature in rows:
+        for mint, address, amount, cost, decision, signature, *_ in rows:
             g = groups.setdefault(
                 mint,
                 {'mint': mint, 'address': address, 'recorded_amount': 0.0, 'cost_usd': 0.0, 'decisions': [], 'signatures': []},
@@ -494,29 +585,80 @@ async def scoreboard(wallet: str):
                 g['pnl_usd'] = None
                 g['roi_pct'] = None
             holdings.append(g)
+
+        recommendations = []
+        for _mint, address, _amount, cost, decision, signature, created_at, rec_addr, rec_sym, rec_entry in rows:
+            if decision == 'override' and rec_addr and rec_sym and rec_entry and rec_entry > 0:
+                cur_price = quotes.get(rec_addr)
+                hyp_amt = float(cost) / float(rec_entry)
+                pnl_val = (hyp_amt * cur_price - float(cost)) if cur_price is not None else None
+                roi_val = (pnl_val / float(cost) * 100.0) if (cost and pnl_val is not None) else None
+                recommendations.append(
+                    {
+                        'signature': signature,
+                        'override_address': address,
+                        'rec_address': rec_addr,
+                        'rec_symbol': rec_sym,
+                        'entry_price_usd': float(rec_entry),
+                        'current_price_usd': cur_price,
+                        'cost_usd': float(cost),
+                        'hypothetical_amount': hyp_amt,
+                        'pnl_usd': pnl_val,
+                        'roi_pct': roi_val,
+                        'created_at': created_at,
+                    }
+                )
+
         totals = {}
-        for decision, label in [('override', 'you'), ('follow', 'ray')]:
-            relevant = [row for row in rows if row[4] == decision]
-            if not relevant:
-                totals[label] = {'pnl_usd': None, 'roi_pct': None, 'cost_usd': 0.0, 'trade_count': 0}
-                continue
-            valid = all(
+        override_rows = [row for row in rows if row[4] == 'override']
+        if not override_rows:
+            totals['you'] = {'pnl_usd': None, 'roi_pct': None, 'cost_usd': 0.0, 'trade_count': 0}
+        else:
+            valid_you = all(
                 any(g['mint'] == row[0] and g['pnl_usd'] is not None for g in holdings) and quotes.get(row[1]) is not None
-                for row in relevant
+                for row in override_rows
             )
-            cost = sum(row[3] for row in relevant)
-            pnl = sum(row[2] * quotes[row[1]] - row[3] for row in relevant) if valid else None
-            totals[label] = {
-                'pnl_usd': pnl,
-                'roi_pct': (pnl / cost * 100 if cost and pnl is not None else None),
-                'cost_usd': cost,
-                'trade_count': len(relevant),
+            you_cost = sum(row[3] for row in override_rows)
+            you_pnl = sum(row[2] * quotes[row[1]] - row[3] for row in override_rows) if valid_you else None
+            totals['you'] = {
+                'pnl_usd': you_pnl,
+                'roi_pct': (you_pnl / you_cost * 100.0 if you_cost and you_pnl is not None else None),
+                'cost_usd': you_cost,
+                'trade_count': len(override_rows),
             }
+
+        follow_rows = [row for row in rows if row[4] == 'follow']
+        ray_count = len(follow_rows) + len(recommendations)
+        if ray_count == 0:
+            totals['ray'] = {'pnl_usd': None, 'roi_pct': None, 'cost_usd': 0.0, 'trade_count': 0}
+        else:
+            valid_follows = all(
+                any(g['mint'] == row[0] and g['pnl_usd'] is not None for g in holdings) and quotes.get(row[1]) is not None
+                for row in follow_rows
+            )
+            valid_recs = all(rec['pnl_usd'] is not None for rec in recommendations)
+            ray_cost = sum(row[3] for row in follow_rows) + sum(rec['cost_usd'] for rec in recommendations)
+            ray_pnl = (
+                (
+                    sum(row[2] * quotes[row[1]] - row[3] for row in follow_rows)
+                    + sum(rec['pnl_usd'] for rec in recommendations)
+                )
+                if (valid_follows and valid_recs)
+                else None
+            )
+            totals['ray'] = {
+                'pnl_usd': ray_pnl,
+                'roi_pct': (ray_pnl / ray_cost * 100.0 if ray_cost and ray_pnl is not None else None),
+                'cost_usd': ray_cost,
+                'trade_count': ray_count,
+            }
+
         return {
             'wallet': wallet,
             'holdings': holdings,
+            'recommendations': recommendations,
             **totals,
-            'note': 'PnL is unavailable if recorded units were transferred or mixed; follow/override decisions are shown per trade.',
+            'note': 'PnL is unavailable if recorded units were transferred or mixed; Ray Recommendations track overrides when a recommendation existed.',
             'label': treasury.LABEL,
             'attribution': ATTRIBUTION,
         }

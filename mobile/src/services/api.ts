@@ -65,6 +65,29 @@ export interface CheckPoolSummary {
   price_change_24h_pct: number | null;
 }
 
+export interface TokenSocials {
+  websites: string[];
+  twitter: string | null;
+  telegram: string | null;
+  discord: string | null;
+  count: number;
+}
+
+export interface LaunchpadDetails {
+  graduation_percentage: number | null;
+  completed: boolean;
+  completed_at: string | null;
+}
+
+export interface RiskFactor {
+  key: string;
+  label: string;
+  value: string;
+  impact: number;
+  status: 'pass' | 'warn' | 'fail' | 'info';
+  reason: string;
+}
+
 export interface CheckToken {
   address: string;
   name: string | null;
@@ -72,10 +95,33 @@ export interface CheckToken {
   price_usd: number | null;
   price_change_24h_pct: number | null;
   liquidity_usd: number | null;
+  fdv_usd?: number | null;
+  market_cap_usd?: number | null;
   gt_score: number | null;
+  gt_verified?: boolean | null;
   top_10_holder_pct: number | null;
+  holders_count?: number | null;
+  holders_indexing?: boolean;
   mint_authority_active: boolean | null;
   freeze_authority_active: boolean | null;
+  is_honeypot?: boolean | null;
+  developer_holding_percentage?: number | null;
+  socials?: TokenSocials | null;
+  launchpad_details?: LaunchpadDetails | null;
+  pool_created_at?: string | null;
+  pool_age_hours?: number | null;
+  locked_liquidity_percentage?: number | null;
+  buys_1h?: number | null;
+  sells_1h?: number | null;
+  buys_24h?: number | null;
+  sells_24h?: number | null;
+  buyers_24h?: number | null;
+  sellers_24h?: number | null;
+  buy_volume_1h_usd?: number | null;
+  sell_volume_1h_usd?: number | null;
+  buy_volume_24h_usd?: number | null;
+  sell_volume_24h_usd?: number | null;
+  net_buy_volume_24h_usd?: number | null;
   pools?: CheckPoolSummary[];
   data_source?: string[];
   updated_at?: number;
@@ -88,15 +134,40 @@ export interface CounterPick {
   price_usd: number;
   price_change_24h_pct: number | null;
   liquidity_usd: number | null;
+  market_cap_usd?: number | null;
   gt_score: number | null;
   data_source: string;
   note: string;
 }
 
+export interface StockEntry {
+  symbol: string;
+  name: string;
+  address: string;
+  price_usd: number | null;
+  price_change_24h_pct: number | null;
+  liquidity_usd: number | null;
+  market_cap_usd?: number | null;
+  gt_score: number | null;
+  data_source: string;
+}
+
+export interface StocksResponse {
+  stocks: StockEntry[];
+  count: number;
+  updated_at: number;
+  attribution: string;
+}
+
 export interface CheckResult {
   token: CheckToken;
   verdict: 'SAFE' | 'CAUTION' | 'HIGH_RISK';
+  safety_score?: number;
+  asset_class?: 'regulated_rwa' | 'bluechip' | 'standard';
+  sol_price_usd?: number | null;
   flags: string[];
+  risk_breakdown?: RiskFactor[];
+  grading_summary?: string;
   counter_pick: CounterPick | null;
   roast: string;
   missing_fields: string[];
@@ -131,6 +202,20 @@ export interface ScoreboardHolding {
   roi_pct: number | null;
 }
 
+export interface ScoreboardRecommendation {
+  signature: string;
+  override_address: string;
+  rec_address: string;
+  rec_symbol: string;
+  entry_price_usd: number;
+  current_price_usd: number | null;
+  cost_usd: number;
+  hypothetical_amount: number;
+  pnl_usd: number | null;
+  roi_pct: number | null;
+  created_at: number;
+}
+
 export interface ScoreboardBucket {
   pnl_usd: number | null;
   roi_pct: number | null;
@@ -141,6 +226,7 @@ export interface ScoreboardBucket {
 export interface ScoreboardResult {
   wallet: string;
   holdings: ScoreboardHolding[];
+  recommendations?: ScoreboardRecommendation[];
   you: ScoreboardBucket;
   ray: ScoreboardBucket;
   note: string;
@@ -177,14 +263,27 @@ export const api = {
   health: () => request('/health'),
   universe: (refresh = false) =>
     request<UniverseResponse>(refresh ? '/universe?refresh=true' : '/universe'),
+  stocks: () => request<StocksResponse>('/stocks'),
   mirrors: () => request<MirrorsResponse>('/mirrors'),
   resolveMirror: (address: string) =>
     request<ResolveMirrorResponse>('/mirrors/resolve', { address }),
   treasury: () => request<TreasuryStatus>('/treasury'),
   claim: (wallet: string) => request('/faucet/claim', { wallet }),
-  check: (address: string, rules: unknown) => request<CheckResult>('/check', { address, rules }),
-  trade: (wallet: string, address: string, sol_amount: number, decision: 'follow' | 'override') =>
-    request('/trade/build', { wallet, address, sol_amount, decision }),
+  check: (text: string, rules: unknown) => request<CheckResult>('/check', { text, rules }),
+  trade: (
+    wallet: string,
+    address: string,
+    sol_amount: number,
+    decision: 'follow' | 'override',
+    recommended_address?: string | null,
+  ) =>
+    request('/trade/build', {
+      wallet,
+      address,
+      sol_amount,
+      decision,
+      ...(recommended_address ? { recommended_address } : {}),
+    }),
   confirm: (wallet: string, signature: string) => request('/trade/confirm', { wallet, signature }),
   scoreboard: (wallet: string) =>
     request<ScoreboardResult>(`/scoreboard?wallet=${encodeURIComponent(wallet)}`),

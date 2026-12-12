@@ -84,12 +84,17 @@ def db() -> sqlite3.Connection:
     con.execute('CREATE TABLE IF NOT EXISTS claims (wallet TEXT PRIMARY KEY, claimed_at REAL NOT NULL)')
     con.execute(
         'CREATE TABLE IF NOT EXISTS trades '
-        '(signature TEXT PRIMARY KEY, wallet TEXT, mint TEXT, address TEXT, amount REAL, cost_usd REAL, decision TEXT, created_at REAL)'
+        '(signature TEXT PRIMARY KEY, wallet TEXT, mint TEXT, address TEXT, amount REAL, cost_usd REAL, decision TEXT, created_at REAL, rec_address TEXT, rec_symbol TEXT, rec_price_usd REAL)'
     )
     con.execute(
         'CREATE TABLE IF NOT EXISTS pending '
-        '(message_hash TEXT PRIMARY KEY, wallet TEXT, mint TEXT, address TEXT, amount REAL, cost_usd REAL, decision TEXT, created_at REAL)'
+        '(message_hash TEXT PRIMARY KEY, wallet TEXT, mint TEXT, address TEXT, amount REAL, cost_usd REAL, decision TEXT, created_at REAL, rec_address TEXT, rec_symbol TEXT, rec_price_usd REAL)'
     )
+    for tbl in ('trades', 'pending'):
+        cols = {row[1] for row in con.execute(f'PRAGMA table_info({tbl})').fetchall()}
+        for col, typ in (('rec_address', 'TEXT'), ('rec_symbol', 'TEXT'), ('rec_price_usd', 'REAL')):
+            if col not in cols:
+                con.execute(f'ALTER TABLE {tbl} ADD COLUMN {col} {typ}')
     return con
 
 

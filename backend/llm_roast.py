@@ -12,19 +12,35 @@ import os
 import httpx
 
 SYSTEM_PROMPT = (
-    "You are Ray, a sharp, no-nonsense Solana trading reality check. "
-    "Write exactly two short, punchy plain-English sentences explaining the deterministic token verdict. "
-    "Never invent numbers, never contradict the verdict, and mention the safer counter-pick if provided."
+    "You are Ray, a sharp Solana smart-contract risk analyst. "
+    "Write exactly two concrete, high-signal sentences referencing the provided on-chain numbers (Safety Score, GT Score, Top 10 holder share, liquidity, or mint/freeze authority). "
+    "Never output generic filler and never invent numbers. "
+    "If verdict is SAFE, confirm why the contract and liquidity look clean without telling the user to buy another coin. "
+    "If verdict is CAUTION or HIGH_RISK, explain the specific smart-chain threat and why the counter-pick offers cleaner risk-reward."
 )
 
 
 def fallback(verdict: dict, pick: dict | None, token: dict | None = None) -> str:
     symbol = (token or {}).get('symbol') or 'this token'
-    reasons = ', '.join(verdict.get('flags') or []) or 'no guardrail flags triggered'
+    safety_score = verdict.get('safety_score', (token or {}).get('gt_score') or 0)
+    liq = (token or {}).get('liquidity_usd')
+    liq_str = f'${round(liq):,}' if isinstance(liq, (int, float)) else 'unknown'
+    if verdict.get('verdict') == 'SAFE':
+        if verdict.get('asset_class') == 'regulated_rwa':
+            extra = 'Regulated tokenized asset with institutional custody.'
+        else:
+            mint_state = 'active' if (token or {}).get('mint_authority_active') else 'disabled'
+            top10 = (token or {}).get('top_10_holder_pct')
+            top_str = f'{top10:.1f}%' if isinstance(top10, (int, float)) else 'N/A'
+            extra = f'Mint authority is {mint_state} and top-10 concentration sits at {top_str}.'
+        return f'{symbol} passes Ray smart-chain checks ({safety_score}/100 Safety, {liq_str} liquidity). {extra}'
+
+    reasons = ', '.join(verdict.get('flags') or []) or 'elevated contract risk'
     alternative = pick['symbol'] if pick and pick.get('symbol') else 'a liquid Solana asset'
+    note = pick.get('note', 'higher safety tier') if pick else 'higher safety tier'
     return (
-        f"Ray's verdict on {symbol} is {verdict['verdict']}: {reasons}. "
-        f"Consider {alternative} instead, and always verify risks before signing."
+        f"{symbol} flagged {verdict['verdict']} ({safety_score}/100): {reasons}. "
+        f"Consider {alternative} ({note}) instead."
     )
 
 
@@ -70,8 +86,8 @@ async def _call_openai_chat(client: httpx.AsyncClient, base_url: str, api_key: s
                 {'role': 'system', 'content': SYSTEM_PROMPT},
                 {'role': 'user', 'content': user_prompt},
             ],
-            'temperature': 0.4,
-            'max_tokens': 140,
+            'temperature': 0.35,
+            'max_tokens': 160,
         },
     )
     r.raise_for_status()
@@ -81,7 +97,40 @@ async def _call_openai_chat(client: httpx.AsyncClient, base_url: str, api_key: s
 
 async def roast(verdict: dict, pick: dict | None, token: dict | None = None) -> str:
     base_summary = fallback(verdict, pick, token)
-    user_prompt = f"Explain this deterministic verdict in exactly two short sentences without inventing any data: {base_summary}"
+    t = token or {}
+    liq = t.get('liquidity_usd')
+    top10 = t.get('top_10_holder_pct')
+    socials = t.get('socials') or {}
+    socials_list = [k for k in ('twitter', 'telegram', 'discord') if socials.get(k)]
+    if socials.get('websites'):
+        socials_list.append('web')
+    socials_str = f"{socials.get('count', 0)} ({', '.join(socials_list) or 'None'})" if t.get('socials') is not None else 'N/A'
+    top10_str = f'{top10:.1f}%' if isinstance(top10, (int, float)) else ('Indexing (<60s)' if t.get('holders_indexing') else 'N/A')
+    b24, s24 = t.get('buys_24h'), t.get('sells_24h')
+    flow_str = f'{int(b24)}B / {int(s24)}S (24h)' if b24 is not None and s24 is not None else 'N/A'
+    dev_pct = t.get('developer_holding_percentage')
+    age_h = t.get('pool_age_hours')
+    factors = '; '.join(
+        f"{f['label']}: {f['value']} ({'+' + str(f['impact']) if f['impact'] > 0 else f['impact']})"
+        for f in (verdict.get('risk_breakdown') or [])
+        if f.get('impact', 0) != 0
+    )
+    lines = [
+        f"Token: {t.get('name') or t.get('symbol') or 'Unknown'} ({t.get('symbol') or 'N/A'})",
+        f"Asset Class: {verdict.get('asset_class', 'standard')}",
+        f"Verdict: {verdict['verdict']} (Safety Score: {verdict.get('safety_score', 0)}/100)",
+        f"GT Score: {t.get('gt_score', 'N/A')} | Liquidity USD: {round(liq) if isinstance(liq, (int, float)) else 'N/A'}",
+        f"Price USD: {t.get('price_usd', 'N/A')} | 24h Change: {t.get('price_change_24h_pct', 'N/A')}%",
+        f"Top 10 Holders (incl. LP): {top10_str} | Dev Holding: {f'{dev_pct:.1f}%' if isinstance(dev_pct, (int, float)) else 'N/A'} | Mint Active: {t.get('mint_authority_active', 'N/A')} | Freeze Active: {t.get('freeze_authority_active', 'N/A')}",
+        f"Socials: {socials_str} | Swap Flow: {flow_str} | Age (h): {f'{age_h:.1f}' if isinstance(age_h, (int, float)) else 'N/A'}",
+        f"Grading Factors: {factors or 'Standard baseline'}",
+        f"Triggered Flags: {'; '.join(verdict.get('flags') or []) or 'None'}",
+    ]
+    if verdict.get('verdict') != 'SAFE' and pick:
+        lines.append(
+            f"Ray Recommendation: {pick.get('symbol')} (${pick.get('price_usd')}, GT {pick.get('gt_score', 'N/A')}, 24h {pick.get('price_change_24h_pct', 'N/A')}%)"
+        )
+    user_prompt = "Analyze this Solana asset strictly from the metrics below in 2 crisp sentences:\n" + "\n".join(lines)
     timeout = float(os.getenv('LLM_TIMEOUT_SECONDS', '8'))
 
     async with httpx.AsyncClient(timeout=timeout) as client:
