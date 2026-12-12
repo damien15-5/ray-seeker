@@ -3,6 +3,8 @@
 - **Date**: 2026-12-12
 - **Web Folder**: `c:\Users\user\Desktop\Ray\web\` (`index.html`, `styles.css`, `app.js`, `vercel.json`, `assets/icon.png`)
 - **APK Download Asset**: `https://github.com/damien15-5/ray-seeker/releases/download/v1.0.0/Ray-v1.0.0.apk` (`125.30 MB`, build `b4a363b5-2cb8-462b-a731-821f82ef12f1`)
+- **Live Vercel Production URL**: `https://ray-website-five.vercel.app` (project `ray-website` / `prj_Ep9bdPKrF5TSN2vzx9vystWb2jSU`, deployment `dpl_3i2jNWRrAcQGqzypfqyJXF4hKcXo`, `READY`, unauthenticated `HTTP 200`)
+- **Live GitHub Pages URL**: `https://damien15-5.github.io/ray-website/`
 
 ## What Was Built
 1. **Ray Liquid Glass Product Website (`web/`)**
